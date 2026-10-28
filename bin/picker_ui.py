@@ -1,4 +1,10 @@
 import curses
+import textwrap
+
+
+def wrapped_lines(lines, width):
+    for line in lines:
+        yield from textwrap.wrap(line, max(1, width), break_on_hyphens=False) or ['']
 
 
 def add_text(window, row, col, text, limit, attr=curses.A_NORMAL):

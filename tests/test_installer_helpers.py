@@ -122,6 +122,31 @@ install_conda_shortcuts() { :; }
         self.assertIn('--repodata-fn', args)
         self.assertIn('repodata.json', args)
 
+    def test_existing_conda_installs_missing_mamba(self):
+        conda_dir = self.root / 'conda'
+        (conda_dir / 'bin').mkdir(parents=True)
+        conda = conda_dir / 'bin/conda'
+        conda.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$CAPTURE"\n')
+        conda.chmod(0o755)
+        script = ('set -euo pipefail\ninstall_conda_shortcuts() { :; }\n'
+                  + function('install_conda', 'maybe_install_conda') + '\ninstall_conda\n')
+        capture = self.root / 'mamba-args'
+        result = self.run_bash(script, dict(CONDA_DIR=str(conda_dir), CAPTURE=str(capture),
+                                             INSTALL_MAMBA='true', OFFLINE_MODE='false',
+                                             MAMBA_CHANNEL='conda-forge'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('mamba', capture.read_text().splitlines())
+
+    def test_existing_docker_adds_user_to_group(self):
+        script = '''set -euo pipefail
+should_run() { return 0; }
+docker() { :; }
+add_user_to_group() { printf '%s:%s\\n' "$1" "$2"; }
+''' + function('step_docker', 'step_groups') + '\nstep_docker\n'
+        result = self.run_bash(script, dict(INSTALL_DOCKER='true', INSTALL_USER='tester'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('tester:docker', result.stdout)
+
     def test_nerd_font_uses_latest_zip_release(self):
         archive = self.root / 'JetBrainsMono.zip'
         with zipfile.ZipFile(archive, 'w') as bundle:

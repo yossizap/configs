@@ -906,8 +906,6 @@ install_conda() {
 
     if [ -x "$CONDA_DIR/bin/conda" ]; then
         echo "Conda already installed at $CONDA_DIR"
-        install_conda_shortcuts
-        return
     else
         case "$(uname -m)" in
             x86_64) subdir=linux-64 ;;
@@ -1079,13 +1077,13 @@ step_docker() {
         else
             echo "Installing Docker..."
             apt_install_available docker.io docker-compose-v2
-            add_user_to_group "$INSTALL_USER" docker
             if command -v systemctl >/dev/null 2>&1; then
                 $SUDO systemctl enable --now docker >/dev/null 2>&1 || true
             else
                 $SUDO service docker start >/dev/null 2>&1 || true
             fi
         fi
+        add_user_to_group "$INSTALL_USER" docker
     fi
 }
 
@@ -1292,6 +1290,8 @@ step_config_files() {
     rsync -ah "$REPO_DIR/bin/select-config" "$HOME/.local/bin/"
     rsync -ah "$REPO_DIR/bin/configure-vim-project" "$HOME/.local/bin/"
     rsync -ah "$REPO_DIR/bin/picker_ui.py" "$HOME/.local/bin/"
+    ln -sfn "$VIM_CONFIG_DIR/bin/select-vim-theme" "$HOME/.local/bin/select-vim-theme"
+    ln -sfn "$HOME/.tmux/bin/select-tmux-theme" "$HOME/.local/bin/select-tmux-theme"
     mkdir -p "$HOME/.tmux/bin" "$HOME/.tmux/themes"
     rsync -ah "$REPO_DIR/bin/select-tmux-theme" "$HOME/.tmux/bin/"
     rsync -ah "$REPO_DIR/bin/picker_ui.py" "$HOME/.tmux/bin/"
@@ -1308,6 +1308,16 @@ step_config_files() {
     rsync -ah "$REPO_DIR/themes/"*.vim "$NVIM_CONFIG_DIR/colors/"
     rsync -ah "$REPO_DIR/bin/select-vim-theme" "$VIM_CONFIG_DIR/bin/"
     rsync -ah "$REPO_DIR/bin/picker_ui.py" "$VIM_CONFIG_DIR/bin/"
+
+    local vim_dir_literal vim_rc vim_rc_tmp
+    vim_dir_literal="$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$VIM_CONFIG_DIR")"
+    for vim_rc in "$HOME/.vimrc" "$NVIM_CONFIG_DIR/init.vim"; do
+        vim_rc_tmp="$(mktemp)"
+        printf 'let g:configs_vim_dir = %s\n' "$vim_dir_literal" > "$vim_rc_tmp"
+        cat "$vim_rc" >> "$vim_rc_tmp"
+        chmod --reference="$vim_rc" "$vim_rc_tmp"
+        mv "$vim_rc_tmp" "$vim_rc"
+    done
 
     echo "Installing vim-plug..."
     mkdir -p "$VIM_CONFIG_DIR/autoload"
@@ -1393,7 +1403,7 @@ Setup finished. To use your updated configuration:
 
 Run select-config for terminal font and Zsh, Vim, or tmux themes.
 Run ~/.tmux/bin/select-tmux-theme for tmux themes, or
-    ~/.vim/bin/select-vim-theme for Vim themes.
+    ~/.local/bin/select-vim-theme for Vim themes.
 EOF
     if [ -t 0 ] && [ -t 1 ] &&
         should_run "${LAUNCH_THEME_SELECTORS:-prompt}" "Open the theme selectors now?" no; then
@@ -1402,6 +1412,31 @@ EOF
 }
 
 INSTALL_STEPS=(common completion locale wsl extra-tools docker groups nerd-font terminal-font zsh vim tmux fzf config-files vim-plugins oh-my-zsh nvm language-server shell git conda verify user-hook refresh-shell)
+validate_step_prerequisites() {
+    local selected=" $* "
+    if [[ "$selected" == *" language-server "* ]] && [ "$INSTALL_COMPLETION_TOOLS" != false ] &&
+        { [[ "$selected" != *" nvm "* ]] || [ "$INSTALL_NVM" = false ]; } &&
+        ! command -v npm >/dev/null 2>&1 && ! command -v vscode-json-language-server >/dev/null 2>&1; then
+        echo "language-server requires npm: select nvm or install npm first." >&2
+        return 2
+    fi
+    if [[ "$selected" == *" shell "* || "$selected" == *" refresh-shell "* ]] &&
+        { [[ "$selected" != *" zsh "* ]] || [ "$INSTALL_ZSH" = false ]; } &&
+        ! command -v zsh >/dev/null 2>&1; then
+        echo "shell and refresh-shell require zsh: select zsh or install it first." >&2
+        return 2
+    fi
+    if [[ "$selected" == *" verify "* ]]; then
+        if [[ "$selected" != *" vim "* ]] && ! command -v vim >/dev/null 2>&1; then
+            echo "verify requires Vim: select vim or install it first." >&2
+            return 2
+        fi
+        if [[ "$selected" != *" tmux "* ]] && ! command -v tmux >/dev/null 2>&1; then
+            echo "verify requires tmux: select tmux or install it first." >&2
+            return 2
+        fi
+    fi
+}
 step_exists() {
     local step="$1"
     case " ${INSTALL_STEPS[*]} " in
@@ -1431,7 +1466,9 @@ mapfile -t CONFIGURED_STEPS < "$CONFIG_VALUES"
 for step in "${CONFIGURED_STEPS[@]}"; do
     step_exists "$step" || { echo "Unknown configured step: $step" >&2; exit 2; }
 done
-for step in "${CONFIGURED_STEPS[@]}"; do
+validate_step_prerequisites "${CONFIGURED_STEPS[@]}"
+for step in "${INSTALL_STEPS[@]}"; do
+    case " ${CONFIGURED_STEPS[*]} " in *" $step "*) ;; *) continue ;; esac
     if [ "$INSTALL_MODE" = dry-run ]; then
         printf '%s\n' "$step"
     elif [ "$step" != refresh-shell ]; then
@@ -1440,9 +1477,5 @@ for step in "${CONFIGURED_STEPS[@]}"; do
 done
 if [ "$INSTALL_MODE" != dry-run ]; then
     finish_installation
-    for step in "${CONFIGURED_STEPS[@]}"; do
-        if [ "$step" = refresh-shell ]; then
-            run_step "$step"
-        fi
-    done
+    case " ${CONFIGURED_STEPS[*]} " in *" refresh-shell "*) run_step refresh-shell ;; esac
 fi

@@ -1,7 +1,9 @@
 "------------------------------------------------------------
 " Plugins - Run :PlugUpdate once in a while, :PlugInstall for new plugins
-if !empty(glob('~/.vim/autoload/plug.vim'))
-call plug#begin('~/.vim/plugged')
+let g:configs_vim_dir = get(g:, 'configs_vim_dir', expand('~/.vim'))
+execute 'set runtimepath^=' . fnameescape(g:configs_vim_dir)
+if filereadable(g:configs_vim_dir . '/autoload/plug.vim')
+call plug#begin(g:configs_vim_dir . '/plugged')
 " Use explicit Alt-* mappings instead of vim-tmux-navigator's default Ctrl-* mappings.
 let g:tmux_navigator_no_mappings = 1
 " File tree viewer
@@ -160,10 +162,10 @@ set mouse=a
 "------------------------------------------------------------
 " History options
 
-call mkdir($HOME . '/.vim/undo', 'p')
-call mkdir($HOME . '/.vim/swap', 'p')
-set undodir=$HOME/.vim/undo
-set directory^=$HOME/.vim/swap//
+call mkdir(g:configs_vim_dir . '/undo', 'p')
+call mkdir(g:configs_vim_dir . '/swap', 'p')
+execute 'set undodir=' . fnameescape(g:configs_vim_dir . '/undo')
+execute 'set directory^=' . fnameescape(g:configs_vim_dir . '/swap//')
 set undolevels=1000
 set undoreload=10000
 set undofile
@@ -702,7 +704,7 @@ set t_Co=256
 if has('termguicolors')
     set termguicolors
 endif
-let s:theme_file = expand('~/.vim/theme.vim')
+let s:theme_file = g:configs_vim_dir . '/theme.vim'
 if filereadable(s:theme_file)
     execute 'source' fnameescape(s:theme_file)
 else

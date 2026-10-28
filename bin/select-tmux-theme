@@ -9,7 +9,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from picker_ui import add_text, draw_panel_border
+from picker_ui import add_text, draw_panel_border, wrapped_lines
 
 
 HOME = Path.home()
@@ -395,7 +395,7 @@ def draw_details(stdscr, top, left, height, width, theme, message):
     row = top + 1
     inner_width = max(1, width - 4)
     for line in detail_lines(theme, message):
-        chunks = [line[i : i + inner_width] for i in range(0, max(1, len(line)), inner_width)] or [""]
+        chunks = wrapped_lines([line], inner_width)
         for chunk in chunks:
             if row >= top + height - 1:
                 return

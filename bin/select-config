@@ -7,7 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from picker_ui import add_text
+from picker_ui import add_text, draw_panel_border, wrapped_lines
 
 
 HOME = Path.home()
@@ -37,19 +37,19 @@ def draw_screen(stdscr, title, items, selected, detail):
         return
 
     left_w = max(24, width // 3)
-    for row in range(1, height - 1):
-        add_text(stdscr, row, left_w, "|", 1)
+    draw_panel_border(stdscr, 1, 0, height - 2, left_w, "Choices", True)
+    draw_panel_border(stdscr, 1, left_w, height - 2, width - left_w, "Details")
 
-    visible = height - 2
+    visible = height - 4
     start = max(0, selected - visible + 1)
     for screen_idx, item in enumerate(items[start : start + visible]):
         idx = start + screen_idx
         attr = curses.A_REVERSE if idx == selected else curses.A_NORMAL
-        add_text(stdscr, screen_idx + 1, 2, ("> " if idx == selected else "  ") + item, left_w - 4, attr)
+        add_text(stdscr, screen_idx + 2, 2, ("> " if idx == selected else "  ") + item, left_w - 4, attr)
 
     row = 2
-    for line in detail:
-        if row >= height - 1:
+    for line in wrapped_lines(detail, width - left_w - 4):
+        if row >= height - 2:
             break
         add_text(stdscr, row, left_w + 2, line, width - left_w - 4)
         row += 1

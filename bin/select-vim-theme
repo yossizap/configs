@@ -9,17 +9,22 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from picker_ui import add_text
+from picker_ui import add_text, draw_panel_border, wrapped_lines
 
 
 HOME = Path.home()
-THEME_FILE = Path(os.environ.get("VIM_THEME_FILE", HOME / ".vim/theme.vim"))
-PREVIEW = os.environ.get("VIM_THEME_PREVIEW", "true") != "false"
 SCRIPT_DIR = Path(__file__).resolve().parent
-REPO_THEME_DIR = Path(os.environ.get("VIM_THEME_SOURCE_DIR", SCRIPT_DIR.parent / "themes"))
-PLUG_VIM = HOME / ".vim/autoload/plug.vim"
+VIM_CONFIG_DIR = Path(os.environ.get(
+    "VIM_CONFIG_DIR", SCRIPT_DIR.parent if (SCRIPT_DIR.parent / "colors").is_dir() else HOME / ".vim"
+))
+THEME_FILE = Path(os.environ.get("VIM_THEME_FILE", VIM_CONFIG_DIR / "theme.vim"))
+PREVIEW = os.environ.get("VIM_THEME_PREVIEW", "true") != "false"
+REPO_THEME_DIR = Path(os.environ.get(
+    "VIM_THEME_SOURCE_DIR", SCRIPT_DIR.parent / "themes" if (SCRIPT_DIR.parent / "themes").is_dir() else VIM_CONFIG_DIR / "colors"
+))
+PLUG_VIM = VIM_CONFIG_DIR / "autoload/plug.vim"
 PLUG_VIM_SOURCE = Path(
-    os.environ.get("VIM_PLUG_SOURCE_DIR", HOME / ".vim/vim-plug")
+    os.environ.get("VIM_PLUG_SOURCE_DIR", VIM_CONFIG_DIR / "vim-plug")
 )
 
 
@@ -83,8 +88,8 @@ def runtime_path():
             shutil.copy2(path, colors / path.name)
 
     paths = [str(tmp_runtime)]
-    for pattern in (HOME / ".vim/plugged/*", HOME / ".vim/pack/*/start/*"):
-        for path in sorted(HOME.glob(str(pattern).replace(str(HOME) + "/", ""))):
+    for pattern in ("plugged/*", "pack/*/start/*"):
+        for path in sorted(VIM_CONFIG_DIR.glob(pattern)):
             if path.is_dir():
                 paths.append(str(path))
     return tmp_runtime, ",".join(paths)
@@ -138,26 +143,26 @@ def draw(stdscr, title, items, selected, detail, query=""):
         stdscr.refresh()
         return
     left_w = max(28, width // 3)
-    for row in range(1, height - 1):
-        add_text(stdscr, row, left_w, "|", 1)
+    draw_panel_border(stdscr, 1, 0, height - 2, left_w, "Themes", True)
+    draw_panel_border(stdscr, 1, left_w, height - 2, width - left_w, "Details")
 
     if query:
-        add_text(stdscr, 1, 2, f"Search: {query}", left_w - 4, curses.A_BOLD)
+        add_text(stdscr, 2, 2, f"Search: {query}", left_w - 4, curses.A_BOLD)
         offset = 1
     else:
         offset = 0
 
-    visible = max(0, height - 2 - offset)
+    visible = max(0, height - 4 - offset)
     start = max(0, selected - visible + 1)
     for screen_idx, item in enumerate(items[start : start + visible]):
         idx = start + screen_idx
         attr = curses.A_REVERSE if idx == selected else curses.A_NORMAL
         label = f"{item.background:<5} {item.name}"
-        add_text(stdscr, screen_idx + 1 + offset, 2, ("> " if idx == selected else "  ") + label, left_w - 4, attr)
+        add_text(stdscr, screen_idx + 2 + offset, 2, ("> " if idx == selected else "  ") + label, left_w - 4, attr)
 
     row = 2
-    for line in detail:
-        if row >= height - 1:
+    for line in wrapped_lines(detail, width - left_w - 4):
+        if row >= height - 2:
             break
         add_text(stdscr, row, left_w + 2, line, width - left_w - 4)
         row += 1
@@ -313,9 +318,9 @@ def picker(stdscr, themes, missing, runtimepath):
             selected = 0
         elif key == ord("/"):
             curses.echo()
-            add_text(stdscr, 1, 2, "Search: " + " " * 40, 48, curses.A_BOLD)
-            stdscr.move(1, 10)
-            query = stdscr.getstr(1, 10, 40).decode(errors="ignore")
+            search_width = max(1, max(28, stdscr.getmaxyx()[1] // 3) - 12)
+            add_text(stdscr, 2, 2, "Search: " + " " * search_width, search_width + 8, curses.A_BOLD)
+            query = stdscr.getstr(2, 10, search_width).decode(errors="ignore")
             curses.noecho()
             selected = 0
         elif key == ord("i"):

@@ -46,7 +46,7 @@ docker run --rm \
         command -v batcat
         bash -n .bashrc install.sh
         zsh -n .zshrc
-        python3 tests/test_installer_helpers.py
+        python3 -m unittest discover -s tests -q
         tmux -f .tmux.conf start-server
         vim -Nu .vimrc -n -es +qa
     '

@@ -21,7 +21,7 @@ This repository contains Vim, tmux, zsh, and fzf configuration. Run `install.sh`
 
 Installer defaults and step selections live in [`install-config.json`](install-config.json). Run `bash install.sh` in a terminal to open the ncurses setup screen. It asks for sudo through `sudo`, installs Python 3 if needed for the screen, then lets you toggle steps and edit settings. Press `r` to save the JSON and run the selected steps under Bash, `s` to save without running, or `q` to exit. The sudo password is handled by sudo and is never written to the config.
 
-After a successful installation, the script explains how to refresh terminals, editors, tmux, and group membership, and offers to open `select-config` before starting the fresh shell. Set `LAUNCH_THEME_SELECTORS=false` to skip that prompt.
+After a successful installation, the script explains how to refresh terminals, editors, tmux, and group membership, and offers to open `select-config` before starting the fresh shell. Set `LAUNCH_THEME_SELECTORS=false` to skip that prompt. All selectors use the same bordered panels and highlighted selection style.
 
 For automation, run `bash install.sh --all --config /path/to/install-config.json`. Use `--dry-run` to list selected steps, `--list-steps` to see all step names, or `--step nvm` to run one step. A noninteractive `bash install.sh` runs the configured steps. Environment variables still override matching JSON settings; for example, `CONDA_CHANNEL=https://mirror.example/pkgs/main bash install.sh --step conda`. A custom config file can be copied and edited independently of this repository.
 
