@@ -2,51 +2,64 @@
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CONFIG_FILE="$REPO_DIR/install-config.json"
+INSTALL_MODE=auto
+SELECTED_STEP=
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --config) CONFIG_FILE="$2"; shift 2 ;;
+        --tui) INSTALL_MODE=tui; shift ;;
+        --all) INSTALL_MODE=all; shift ;;
+        --step) SELECTED_STEP="$2"; INSTALL_MODE=step; shift 2 ;;
+        --list-steps) INSTALL_MODE=list; shift ;;
+        --dry-run) INSTALL_MODE=dry-run; shift ;;
+        --help)
+            echo "Usage: bash install.sh [--config FILE] [--tui | --all | --step NAME | --list-steps | --dry-run]"
+            exit 0 ;;
+        *) echo "Unknown option: $1" >&2; exit 2 ;;
+    esac
+done
 
-VIM_FROM_SOURCE="${VIM_FROM_SOURCE:-true}"
-TMUX_FROM_SOURCE="${TMUX_FROM_SOURCE:-true}"
-INSTALL_VIM_PLUGINS="${INSTALL_VIM_PLUGINS:-true}"
-INSTALL_ZSH="${INSTALL_ZSH:-true}"
-INSTALL_OH_MY_ZSH="${INSTALL_OH_MY_ZSH:-true}"
-INSTALL_NVM="${INSTALL_NVM:-true}"
-CHANGE_DEFAULT_SHELL="${CHANGE_DEFAULT_SHELL:-true}"
-INSTALL_EXTRA_TOOLS="${INSTALL_EXTRA_TOOLS:-true}"
-INSTALL_COMPLETION_TOOLS="${INSTALL_COMPLETION_TOOLS:-true}"
-INSTALL_DOCKER="${INSTALL_DOCKER:-true}"
-INSTALL_CONDA="${INSTALL_CONDA:-true}"
-INSTALL_MAMBA="${INSTALL_MAMBA:-true}"
-INSTALL_NERD_FONT="${INSTALL_NERD_FONT:-true}"
-NERD_FONT_REFRESH="${NERD_FONT_REFRESH:-false}"
-CONFIGURE_TERMINAL_FONT="${CONFIGURE_TERMINAL_FONT:-prompt}"
-OFFLINE_MODE="${OFFLINE_MODE:-false}"
+if [ "$INSTALL_MODE" = auto ] && [ -t 0 ] && [ -t 1 ]; then
+    INSTALL_MODE=tui
+fi
+if [ "$INSTALL_MODE" = tui ]; then
+    if [ ! -t 0 ] || [ ! -t 1 ]; then
+        echo "The TUI requires a terminal." >&2
+        exit 2
+    fi
+    if [ "$(id -u)" -ne 0 ]; then
+        sudo -v
+        BOOTSTRAP_SUDO=sudo
+    else
+        BOOTSTRAP_SUDO=
+    fi
+    if ! command -v python3 >/dev/null 2>&1 || ! python3 -c 'import curses' >/dev/null 2>&1; then
+        $BOOTSTRAP_SUDO apt-get update
+        $BOOTSTRAP_SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 libncursesw6
+    fi
+    python3 -c 'import curses' >/dev/null || { echo "Python curses support is required for the TUI." >&2; exit 1; }
+    python3 "$REPO_DIR/bin/install-tui.py" "$CONFIG_FILE" || exit $?
+    exec bash "$REPO_DIR/install.sh" --config "$CONFIG_FILE" --all
+fi
 
-VIM_REF="${VIM_REF:-v9.2.0782}"
-TMUX_REF="${TMUX_REF:-3.5a}"
-NVM_REF="${NVM_REF:-master}"
-FZF_VERSION="${FZF_VERSION:-0.74.1}"
-NERD_FONT_NAME="${NERD_FONT_NAME:-JetBrainsMono}"
-NERD_FONT_FAMILY="${NERD_FONT_FAMILY:-JetBrainsMono Nerd Font Mono}"
-NERD_FONT_SIZE="${NERD_FONT_SIZE:-14}"
-SRC_ROOT="${SRC_ROOT:-$REPO_DIR/sources}"
-VIM_SRC_DIR="${VIM_SRC_DIR:-$SRC_ROOT/vim}"
-TMUX_SRC_DIR="${TMUX_SRC_DIR:-$SRC_ROOT/tmux}"
-VIM_PLUG_SRC_DIR="${VIM_PLUG_SRC_DIR:-$SRC_ROOT/vim-plug}"
-NVM_SRC_DIR="${NVM_SRC_DIR:-$SRC_ROOT/nvm}"
-CONDA_ZSH_COMPLETION_SRC_DIR="${CONDA_ZSH_COMPLETION_SRC_DIR:-$SRC_ROOT/conda-zsh-completion}"
-ZSH_SYNTAX_HIGHLIGHTING_SRC_DIR="${ZSH_SYNTAX_HIGHLIGHTING_SRC_DIR:-$SRC_ROOT/zsh-syntax-highlighting}"
-VIM_PREFIX="${VIM_PREFIX:-/usr/local}"
-TMUX_PREFIX="${TMUX_PREFIX:-/usr/local}"
-VIM_CONFIG_DIR="${VIM_CONFIG_DIR:-$HOME/.vim}"
-NVIM_CONFIG_DIR="${NVIM_CONFIG_DIR:-$HOME/.config/nvim}"
-TMUX_CONFIG_ROOT="${TMUX_CONFIG_ROOT:-$HOME}"
-USER_FONT_DIR="${USER_FONT_DIR:-$HOME/.local/share/fonts/$NERD_FONT_NAME}"
+if ! command -v python3 >/dev/null 2>&1; then
+    if [ "$(id -u)" -ne 0 ]; then
+        BOOTSTRAP_SUDO=sudo
+    else
+        BOOTSTRAP_SUDO=
+    fi
+    $BOOTSTRAP_SUDO apt-get update
+    $BOOTSTRAP_SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3
+fi
+CONFIG_VALUES="$(mktemp)"
+trap 'rm -f "$CONFIG_VALUES"' EXIT
+python3 "$REPO_DIR/bin/install-config.py" shell "$CONFIG_FILE" "$REPO_DIR" > "$CONFIG_VALUES"
+# shellcheck disable=SC1090
+. "$CONFIG_VALUES"
 INSTALL_USER="${INSTALL_USER:-${SUDO_USER:-$(id -un)}}"
-CONDA_DIR="${CONDA_DIR:-$HOME/miniconda3}"
-CONDA_CHANNEL="${CONDA_CHANNEL:-https://repo.anaconda.com/pkgs/main}"
 CONDA_CHANNEL="${CONDA_CHANNEL%/}"
-MAMBA_CHANNEL="${MAMBA_CHANNEL:-conda-forge}"
-NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
-export REQUESTS_CA_BUNDLE="${REQUESTS_CA_BUNDLE:-/etc/ssl/certs/ca-certificates.crt}"
+export REQUESTS_CA_BUNDLE
 
 if command -v sudo >/dev/null 2>&1 && [ "$(id -u)" -ne 0 ]; then
     SUDO=sudo
@@ -971,348 +984,465 @@ maybe_install_conda() {
     esac
 }
 
-if [ "$OFFLINE_MODE" = true ]; then
-    echo "Offline mode enabled; skipping apt-get update"
-else
-    echo "Updating package lists..."
-    update_apt_lists
-fi
-
-echo "Installing common utilities..."
-apt_install \
-    ca-certificates \
-    curl \
-    git \
-    fd-find \
-    fzf \
-    ripgrep \
-    rsync \
-    openssh-server \
-    net-tools \
-    python3 \
-    unzip \
-    fontconfig \
-    ncurses-term \
-    fonts-powerline \
-    build-essential \
-    bzip2 \
-    chrpath \
-    pkg-config \
-    cmake \
-    cpio \
-    debianutils \
-    diffstat \
-    file \
-    gawk \
-    iputils-arping \
-    iputils-ping \
-    libacl1 \
-    lz4 \
-    locales \
-    python3-dev \
-    python3-git \
-    python3-jinja2 \
-    python3-pexpect \
-    python3-pip \
-    python3-subunit \
-    python3-venv \
-    universal-ctags \
-    patch \
-    socat \
-    texinfo \
-    wget \
-    xz-utils \
-    zstd
-
-if should_run "$INSTALL_COMPLETION_TOOLS" "Install completion and language-server tools?" yes; then
-    apt_install_available clangd clang-format clang-tidy
-    install_zuban
-fi
-
-ensure_en_us_utf8_locale
-
-configure_wsl
-
-if should_run "$INSTALL_EXTRA_TOOLS" "Install extra command-line tools?" yes; then
-    echo "Installing extra command-line tools..."
-    apt_install_available \
-        bat \
-        htop \
-        jq \
-        lsof \
-        minicom \
-        picocom \
-        ranger \
-        shellcheck \
-        silversearcher-ag \
-        sl \
-        tree
-fi
-
-if should_run "$INSTALL_DOCKER" "Install Docker and add $INSTALL_USER to the docker group?" yes; then
-    if command -v docker >/dev/null 2>&1; then
-        echo "Docker already installed"
+step_common() {
+    if [ "$OFFLINE_MODE" = true ]; then
+        echo "Offline mode enabled; skipping apt-get update"
     else
-        echo "Installing Docker..."
-        apt_install_available docker.io docker-compose-v2
-        add_user_to_group "$INSTALL_USER" docker
-        if command -v systemctl >/dev/null 2>&1; then
-            $SUDO systemctl enable --now docker >/dev/null 2>&1 || true
+        echo "Updating package lists..."
+        update_apt_lists
+    fi
+
+    echo "Installing common utilities..."
+    apt_install \
+        ca-certificates \
+        curl \
+        git \
+        fd-find \
+        fzf \
+        ripgrep \
+        rsync \
+        openssh-server \
+        net-tools \
+        python3 \
+        unzip \
+        fontconfig \
+        ncurses-term \
+        fonts-powerline \
+        build-essential \
+        bzip2 \
+        chrpath \
+        pkg-config \
+        cmake \
+        cpio \
+        debianutils \
+        diffstat \
+        file \
+        gawk \
+        iputils-arping \
+        iputils-ping \
+        libacl1 \
+        lz4 \
+        locales \
+        python3-dev \
+        python3-git \
+        python3-jinja2 \
+        python3-pexpect \
+        python3-pip \
+        python3-subunit \
+        python3-venv \
+        universal-ctags \
+        patch \
+        socat \
+        texinfo \
+        wget \
+        xz-utils \
+        zstd
+}
+
+step_completion() {
+    if should_run "$INSTALL_COMPLETION_TOOLS" "Install completion and language-server tools?" yes; then
+        apt_install_available clangd clang-format clang-tidy
+        install_zuban
+    fi
+}
+
+step_locale() {
+    ensure_en_us_utf8_locale
+}
+
+step_wsl() {
+    configure_wsl
+}
+
+step_extra_tools() {
+    if should_run "$INSTALL_EXTRA_TOOLS" "Install extra command-line tools?" yes; then
+        echo "Installing extra command-line tools..."
+        apt_install_available \
+            bat \
+            htop \
+            jq \
+            lsof \
+            minicom \
+            picocom \
+            ranger \
+            shellcheck \
+            silversearcher-ag \
+            sl \
+            tree
+    fi
+}
+
+step_docker() {
+    if should_run "$INSTALL_DOCKER" "Install Docker and add $INSTALL_USER to the docker group?" yes; then
+        if command -v docker >/dev/null 2>&1; then
+            echo "Docker already installed"
         else
-            $SUDO service docker start >/dev/null 2>&1 || true
+            echo "Installing Docker..."
+            apt_install_available docker.io docker-compose-v2
+            add_user_to_group "$INSTALL_USER" docker
+            if command -v systemctl >/dev/null 2>&1; then
+                $SUDO systemctl enable --now docker >/dev/null 2>&1 || true
+            else
+                $SUDO service docker start >/dev/null 2>&1 || true
+            fi
         fi
     fi
-fi
+}
 
-add_user_to_group "$INSTALL_USER" dialout
-add_user_to_group "$INSTALL_USER" plugdev
-if is_wsl; then
-    echo "WSL detected: use usbipd attach from Windows before accessing USB serial devices here."
-fi
-
-if should_run "$INSTALL_NERD_FONT" "Install the configured Nerd Font?" yes; then
-    install_nerd_font
-fi
-
-if should_run "$CONFIGURE_TERMINAL_FONT" "Set GNOME Terminal to $NERD_FONT_FAMILY $NERD_FONT_SIZE?" no; then
+step_groups() {
+    add_user_to_group "$INSTALL_USER" dialout
+    add_user_to_group "$INSTALL_USER" plugdev
     if is_wsl; then
-        echo "WSL detected; skipping GNOME Terminal font configuration. Set the font in Windows Terminal instead."
-    else
-        configure_terminal_font
+        echo "WSL detected: use usbipd attach from Windows before accessing USB serial devices here."
     fi
-fi
+}
 
-if should_run "$INSTALL_ZSH" "Install zsh and zsh helper packages?" yes; then
-    apt_install zsh cowsay fortune-mod fortunes
-fi
+step_nerd_font() {
+    if should_run "$INSTALL_NERD_FONT" "Install the configured Nerd Font?" yes; then
+        install_nerd_font
+    fi
+}
 
-if [ "$VIM_FROM_SOURCE" = true ]; then
-    lua_version=
-    for candidate in 5.4 5.3; do
-        if apt-cache show "lua$candidate" >/dev/null 2>&1 &&
-            apt-cache show "liblua$candidate-dev" >/dev/null 2>&1; then
-            lua_version="$candidate"
-            break
+step_terminal_font() {
+    if should_run "$CONFIGURE_TERMINAL_FONT" "Set GNOME Terminal to $NERD_FONT_FAMILY $NERD_FONT_SIZE?" no; then
+        if is_wsl; then
+            echo "WSL detected; skipping GNOME Terminal font configuration. Set the font in Windows Terminal instead."
+        else
+            configure_terminal_font
+        fi
+    fi
+}
+
+step_zsh() {
+    if should_run "$INSTALL_ZSH" "Install zsh and zsh helper packages?" yes; then
+        apt_install zsh cowsay fortune-mod fortunes
+    fi
+}
+
+step_vim() {
+    if [ "$VIM_FROM_SOURCE" = true ]; then
+        lua_version=
+        for candidate in 5.4 5.3; do
+            if apt-cache show "lua$candidate" >/dev/null 2>&1 &&
+                apt-cache show "liblua$candidate-dev" >/dev/null 2>&1; then
+                lua_version="$candidate"
+                break
+            fi
+        done
+        if [ -z "$lua_version" ]; then
+            echo "No supported Lua interpreter and development package found." >&2
+            exit 1
+        fi
+
+        vim_head_before="$(git -C "$VIM_SRC_DIR" rev-parse HEAD 2>/dev/null || true)"
+        echo "Installing Vim build dependencies..."
+        apt_install \
+            autoconf \
+            libncurses-dev \
+            python3-dev \
+            perl \
+            libperl-dev \
+            ruby \
+            ruby-dev \
+            libruby \
+            "liblua$lua_version-dev" \
+            "lua$lua_version" \
+            libacl1-dev \
+            libgpm-dev
+
+        lua_command="$(command -v lua || command -v "lua$lua_version" || true)"
+        if [ -z "$lua_command" ]; then
+            echo "Lua $lua_version was installed without a usable interpreter." >&2
+            exit 1
+        fi
+        perl_command="$(command -v perl || true)"
+        ruby_command="$(command -v ruby || true)"
+        if [ -z "$perl_command" ] || [ -z "$ruby_command" ]; then
+            echo "Perl and Ruby interpreters are required to build Vim." >&2
+            exit 1
+        fi
+
+        echo "Building Vim from source..."
+        mkdir -p "$SRC_ROOT"
+        clone_or_update https://github.com/vim/vim.git "$VIM_SRC_DIR" "$VIM_REF"
+        vim_head_after="$(git -C "$VIM_SRC_DIR" rev-parse HEAD)"
+        vim_configure_state="$SRC_ROOT/.vim-configure"
+        vim_configure_options="$(
+            printf '%s\n' \
+                "--enable-fail-if-missing" \
+                "--with-features=huge" \
+                "--enable-multibyte" \
+                "--with-python3-command=$(command -v python3)" \
+                "--with-lua-command=$lua_command" \
+                "--with-perl-command=$perl_command" \
+                "--with-ruby-command=$ruby_command" \
+                "--enable-rubyinterp=yes" \
+                "--enable-python3interp=yes" \
+                "--enable-perlinterp=yes" \
+                "--enable-luainterp=yes" \
+                "--with-lua-prefix=/usr" \
+                "--enable-cscope" \
+                "--disable-gui" \
+                "--prefix=$VIM_PREFIX"
+        )"
+        vim_reconfigure=false
+        if [ ! -f "$VIM_SRC_DIR/src/auto/config.mk" ] ||
+            [ "$vim_head_before" != "$vim_head_after" ] ||
+            [ ! -f "$vim_configure_state" ] ||
+            [ "$(cat "$vim_configure_state")" != "$vim_configure_options" ]; then
+            vim_reconfigure=true
+        fi
+        (
+            cd "$VIM_SRC_DIR"
+            if [ "$vim_reconfigure" = true ]; then
+                rm -f src/auto/config.cache
+                vi_cv_path_plain_lua="$lua_command" \
+                    vi_cv_path_perl="$perl_command" \
+                    ./configure \
+                    --enable-fail-if-missing \
+                    --with-features=huge \
+                    --enable-multibyte \
+                    --with-python3-command="$(command -v python3)" \
+                    --with-ruby-command="$ruby_command" \
+                    --enable-rubyinterp=yes \
+                    --enable-python3interp=yes \
+                    --enable-perlinterp=yes \
+                    --enable-luainterp=yes \
+                    --with-lua-prefix=/usr \
+                    --enable-cscope \
+                    --disable-gui \
+                    --prefix="$VIM_PREFIX"
+                printf '%s\n' "$vim_configure_options" > "$vim_configure_state"
+            else
+                echo "Reusing existing Vim configuration"
+            fi
+            make -j"$(nproc)"
+            $SUDO make install
+        )
+        vim_bin="$VIM_PREFIX/bin/vim"
+        hash -r
+        if [ ! -x "$vim_bin" ]; then
+            echo "Vim was not installed at $vim_bin" >&2
+            exit 1
+        fi
+    else
+        echo "Installing Vim with language support from apt..."
+        apt_install vim-nox
+        vim_bin="$(command -v vim)"
+    fi
+
+    verify_vim_features "$vim_bin"
+}
+
+step_tmux() {
+    if [ "$TMUX_FROM_SOURCE" = true ]; then
+        tmux_head_before="$(git -C "$TMUX_SRC_DIR" rev-parse HEAD 2>/dev/null || true)"
+        echo "Installing tmux build dependencies..."
+        apt_install \
+            autoconf \
+            automake \
+            bison \
+            flex \
+            libevent-dev \
+            libncurses-dev
+
+        echo "Building tmux from source..."
+        mkdir -p "$SRC_ROOT"
+        clone_or_update https://github.com/tmux/tmux.git "$TMUX_SRC_DIR" "$TMUX_REF"
+        tmux_head_after="$(git -C "$TMUX_SRC_DIR" rev-parse HEAD)"
+        tmux_configure_state="$SRC_ROOT/.tmux-configure"
+        tmux_configure_options="--prefix=$TMUX_PREFIX"
+        tmux_reconfigure=false
+        if [ ! -f "$TMUX_SRC_DIR/Makefile" ] ||
+            [ "$tmux_head_before" != "$tmux_head_after" ] ||
+            [ ! -f "$tmux_configure_state" ] ||
+            [ "$(cat "$tmux_configure_state")" != "$tmux_configure_options" ]; then
+            tmux_reconfigure=true
+        fi
+        (
+            cd "$TMUX_SRC_DIR"
+            if [ "$tmux_reconfigure" = true ]; then
+                rm -f config.cache
+                sh autogen.sh
+                ./configure --prefix="$TMUX_PREFIX"
+                printf '%s\n' "$tmux_configure_options" > "$tmux_configure_state"
+            else
+                echo "Reusing existing tmux configuration"
+            fi
+            make -j"$(nproc)"
+            $SUDO make install
+        )
+    else
+        echo "Installing tmux from apt..."
+        apt_install tmux
+    fi
+}
+
+step_fzf() {
+    install_fzf
+}
+
+step_config_files() {
+    echo "Copying configuration files..."
+    install_config_file "$REPO_DIR/.bashrc" "$HOME/.bashrc"
+    install_config_file "$REPO_DIR/.vimrc" "$HOME/.vimrc"
+    install_config_file "$REPO_DIR/.zshrc" "$HOME/.zshrc"
+    install_config_file "$REPO_DIR/.tmux.conf" "$TMUX_CONFIG_ROOT/.tmux.conf"
+    mkdir -p "$HOME/.local/bin"
+    rsync -ah "$REPO_DIR/bin/select-config" "$HOME/.local/bin/"
+    rsync -ah "$REPO_DIR/bin/configure-vim-project" "$HOME/.local/bin/"
+    rsync -ah "$REPO_DIR/bin/picker_ui.py" "$HOME/.local/bin/"
+    mkdir -p "$HOME/.tmux/bin" "$HOME/.tmux/themes"
+    rsync -ah "$REPO_DIR/bin/select-tmux-theme" "$HOME/.tmux/bin/"
+    rsync -ah "$REPO_DIR/bin/picker_ui.py" "$HOME/.tmux/bin/"
+    rsync -ah "$REPO_DIR/themes/tmux/"*.conf "$HOME/.tmux/themes/"
+    clone_or_update https://github.com/tmux-plugins/tpm.git "$HOME/.tmux/plugins/tpm" master
+    install_tmux_plugins_from_config
+    install_tmux_theme_plugins
+
+    mkdir -p "$VIM_CONFIG_DIR/colors" "$VIM_CONFIG_DIR/bin" "$NVIM_CONFIG_DIR/colors"
+    mkdir -p "$VIM_CONFIG_DIR/autoload"
+    rsync -ah "$REPO_DIR/autoload/configs_project.vim" "$VIM_CONFIG_DIR/autoload/"
+    rsync -ah "$REPO_DIR/themes/"*.vim "$VIM_CONFIG_DIR/colors/"
+    install_config_file "$REPO_DIR/.vimrc" "$NVIM_CONFIG_DIR/init.vim"
+    rsync -ah "$REPO_DIR/themes/"*.vim "$NVIM_CONFIG_DIR/colors/"
+    rsync -ah "$REPO_DIR/bin/select-vim-theme" "$VIM_CONFIG_DIR/bin/"
+    rsync -ah "$REPO_DIR/bin/picker_ui.py" "$VIM_CONFIG_DIR/bin/"
+
+    echo "Installing vim-plug..."
+    mkdir -p "$VIM_CONFIG_DIR/autoload"
+    clone_or_update https://github.com/junegunn/vim-plug.git "$VIM_PLUG_SRC_DIR" master
+    rsync -ah "$VIM_PLUG_SRC_DIR/plug.vim" "$VIM_CONFIG_DIR/autoload/plug.vim"
+}
+
+step_vim_plugins() {
+    vim_bin="${vim_bin:-$(command -v vim)}"
+    if should_run "$INSTALL_VIM_PLUGINS" "Install Vim plugins with vim-plug?" yes; then
+        install_vim_plugins_from_config
+        echo "Installing Vim plugins..."
+        "$vim_bin" -Nu "$HOME/.vimrc" -n -es +'PlugInstall --sync' +qa
+        if command -v nvim >/dev/null 2>&1; then
+            nvim --headless -u "$NVIM_CONFIG_DIR/init.vim" +'PlugInstall --sync' +qa
+        fi
+    fi
+}
+
+step_oh_my_zsh() {
+    if command -v zsh >/dev/null 2>&1 && should_run "$INSTALL_OH_MY_ZSH" "Install or update oh-my-zsh?" yes; then
+        echo "Installing oh-my-zsh..."
+        clone_or_update https://github.com/ohmyzsh/ohmyzsh.git "$HOME/.oh-my-zsh" master
+        install_zsh_plugins
+    fi
+}
+
+step_nvm() {
+    if should_run "$INSTALL_NVM" "Install nvm and Node 22?" yes; then
+        install_nvm
+    fi
+}
+
+step_language_server() {
+    if should_run "$INSTALL_COMPLETION_TOOLS" "Install completion and language-server tools?" yes; then
+        install_json_language_server
+    fi
+}
+
+step_shell() {
+    configure_shell_startup
+    ensure_default_zsh
+}
+
+step_git() {
+    echo "Configuring Git..."
+    git config --global diff.tool vimdiff
+}
+
+step_conda() {
+    echo "Checking conda setup..."
+    maybe_install_conda
+}
+
+step_verify() {
+    echo "Verifying installs..."
+    vim --version | head -n 1
+    tmux -V
+}
+
+step_user_hook() {
+    if [ -f "$REPO_DIR/user-install.sh" ]; then
+        echo "Running user-install.sh..."
+        bash "$REPO_DIR/user-install.sh"
+    fi
+}
+
+step_refresh_shell() {
+    refresh_default_shell
+}
+
+finish_installation() {
+    cat <<'EOF'
+
+Setup finished. To use your updated configuration:
+  - Open a new terminal or start a fresh login shell. The default full install
+    starts a fresh zsh session automatically when run in a terminal.
+  - Select the Nerd Font in terminal preferences (Windows Terminal on WSL).
+    Close and reopen the terminal if the font is not listed.
+  - Restart Vim/Neovim to load updated plugins and themes.
+  - Reload tmux with: tmux source-file ~/.tmux.conf
+  - Log out and back in for Docker/serial-device group membership changes.
+
+Run select-config for terminal font and Zsh, Vim, or tmux themes.
+Run ~/.tmux/bin/select-tmux-theme for tmux themes, or
+    ~/.vim/bin/select-vim-theme for Vim themes.
+EOF
+    if [ -t 0 ] && [ -t 1 ] &&
+        should_run "${LAUNCH_THEME_SELECTORS:-prompt}" "Open the theme selectors now?" no; then
+        python3 "$REPO_DIR/bin/select-config"
+    fi
+}
+
+INSTALL_STEPS=(common completion locale wsl extra-tools docker groups nerd-font terminal-font zsh vim tmux fzf config-files vim-plugins oh-my-zsh nvm language-server shell git conda verify user-hook refresh-shell)
+step_exists() {
+    local step="$1"
+    case " ${INSTALL_STEPS[*]} " in
+        *" $step "*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+run_step() {
+    local step="$1"
+    if ! step_exists "$step"; then
+        echo "Unknown install step: $step" >&2
+        return 2
+    fi
+    "step_${step//-/_}"
+}
+
+if [ "$INSTALL_MODE" = list ]; then
+    printf '%s\n' "${INSTALL_STEPS[@]}"
+    exit 0
+fi
+if [ "$INSTALL_MODE" = step ]; then
+    run_step "$SELECTED_STEP"
+    exit
+fi
+python3 "$REPO_DIR/bin/install-config.py" steps "$CONFIG_FILE" "$REPO_DIR" > "$CONFIG_VALUES"
+mapfile -t CONFIGURED_STEPS < "$CONFIG_VALUES"
+for step in "${CONFIGURED_STEPS[@]}"; do
+    step_exists "$step" || { echo "Unknown configured step: $step" >&2; exit 2; }
+done
+for step in "${CONFIGURED_STEPS[@]}"; do
+    if [ "$INSTALL_MODE" = dry-run ]; then
+        printf '%s\n' "$step"
+    elif [ "$step" != refresh-shell ]; then
+        run_step "$step"
+    fi
+done
+if [ "$INSTALL_MODE" != dry-run ]; then
+    finish_installation
+    for step in "${CONFIGURED_STEPS[@]}"; do
+        if [ "$step" = refresh-shell ]; then
+            run_step "$step"
         fi
     done
-    if [ -z "$lua_version" ]; then
-        echo "No supported Lua interpreter and development package found." >&2
-        exit 1
-    fi
-
-    vim_head_before="$(git -C "$VIM_SRC_DIR" rev-parse HEAD 2>/dev/null || true)"
-    echo "Installing Vim build dependencies..."
-    apt_install \
-        autoconf \
-        libncurses-dev \
-        python3-dev \
-        perl \
-        libperl-dev \
-        ruby \
-        ruby-dev \
-        libruby \
-        "liblua$lua_version-dev" \
-        "lua$lua_version" \
-        libacl1-dev \
-        libgpm-dev
-
-    lua_command="$(command -v lua || command -v "lua$lua_version" || true)"
-    if [ -z "$lua_command" ]; then
-        echo "Lua $lua_version was installed without a usable interpreter." >&2
-        exit 1
-    fi
-    perl_command="$(command -v perl || true)"
-    ruby_command="$(command -v ruby || true)"
-    if [ -z "$perl_command" ] || [ -z "$ruby_command" ]; then
-        echo "Perl and Ruby interpreters are required to build Vim." >&2
-        exit 1
-    fi
-
-    echo "Building Vim from source..."
-    mkdir -p "$SRC_ROOT"
-    clone_or_update https://github.com/vim/vim.git "$VIM_SRC_DIR" "$VIM_REF"
-    vim_head_after="$(git -C "$VIM_SRC_DIR" rev-parse HEAD)"
-    vim_configure_state="$SRC_ROOT/.vim-configure"
-    vim_configure_options="$(
-        printf '%s\n' \
-            "--enable-fail-if-missing" \
-            "--with-features=huge" \
-            "--enable-multibyte" \
-            "--with-python3-command=$(command -v python3)" \
-            "--with-lua-command=$lua_command" \
-            "--with-perl-command=$perl_command" \
-            "--with-ruby-command=$ruby_command" \
-            "--enable-rubyinterp=yes" \
-            "--enable-python3interp=yes" \
-            "--enable-perlinterp=yes" \
-            "--enable-luainterp=yes" \
-            "--with-lua-prefix=/usr" \
-            "--enable-cscope" \
-            "--disable-gui" \
-            "--prefix=$VIM_PREFIX"
-    )"
-    vim_reconfigure=false
-    if [ ! -f "$VIM_SRC_DIR/src/auto/config.mk" ] ||
-        [ "$vim_head_before" != "$vim_head_after" ] ||
-        [ ! -f "$vim_configure_state" ] ||
-        [ "$(cat "$vim_configure_state")" != "$vim_configure_options" ]; then
-        vim_reconfigure=true
-    fi
-    (
-        cd "$VIM_SRC_DIR"
-        if [ "$vim_reconfigure" = true ]; then
-            rm -f src/auto/config.cache
-            vi_cv_path_plain_lua="$lua_command" \
-                vi_cv_path_perl="$perl_command" \
-                ./configure \
-                --enable-fail-if-missing \
-                --with-features=huge \
-                --enable-multibyte \
-                --with-python3-command="$(command -v python3)" \
-                --with-ruby-command="$ruby_command" \
-                --enable-rubyinterp=yes \
-                --enable-python3interp=yes \
-                --enable-perlinterp=yes \
-                --enable-luainterp=yes \
-                --with-lua-prefix=/usr \
-                --enable-cscope \
-                --disable-gui \
-                --prefix="$VIM_PREFIX"
-            printf '%s\n' "$vim_configure_options" > "$vim_configure_state"
-        else
-            echo "Reusing existing Vim configuration"
-        fi
-        make -j"$(nproc)"
-        $SUDO make install
-    )
-    vim_bin="$VIM_PREFIX/bin/vim"
-    hash -r
-    if [ ! -x "$vim_bin" ]; then
-        echo "Vim was not installed at $vim_bin" >&2
-        exit 1
-    fi
-else
-    echo "Installing Vim with language support from apt..."
-    apt_install vim-nox
-    vim_bin="$(command -v vim)"
 fi
-
-verify_vim_features "$vim_bin"
-
-if [ "$TMUX_FROM_SOURCE" = true ]; then
-    tmux_head_before="$(git -C "$TMUX_SRC_DIR" rev-parse HEAD 2>/dev/null || true)"
-    echo "Installing tmux build dependencies..."
-    apt_install \
-        autoconf \
-        automake \
-        bison \
-        flex \
-        libevent-dev \
-        libncurses-dev
-
-    echo "Building tmux from source..."
-    mkdir -p "$SRC_ROOT"
-    clone_or_update https://github.com/tmux/tmux.git "$TMUX_SRC_DIR" "$TMUX_REF"
-    tmux_head_after="$(git -C "$TMUX_SRC_DIR" rev-parse HEAD)"
-    tmux_configure_state="$SRC_ROOT/.tmux-configure"
-    tmux_configure_options="--prefix=$TMUX_PREFIX"
-    tmux_reconfigure=false
-    if [ ! -f "$TMUX_SRC_DIR/Makefile" ] ||
-        [ "$tmux_head_before" != "$tmux_head_after" ] ||
-        [ ! -f "$tmux_configure_state" ] ||
-        [ "$(cat "$tmux_configure_state")" != "$tmux_configure_options" ]; then
-        tmux_reconfigure=true
-    fi
-    (
-        cd "$TMUX_SRC_DIR"
-        if [ "$tmux_reconfigure" = true ]; then
-            rm -f config.cache
-            sh autogen.sh
-            ./configure --prefix="$TMUX_PREFIX"
-            printf '%s\n' "$tmux_configure_options" > "$tmux_configure_state"
-        else
-            echo "Reusing existing tmux configuration"
-        fi
-        make -j"$(nproc)"
-        $SUDO make install
-    )
-else
-    echo "Installing tmux from apt..."
-    apt_install tmux
-fi
-
-install_fzf
-
-echo "Copying configuration files..."
-install_config_file "$REPO_DIR/.bashrc" "$HOME/.bashrc"
-install_config_file "$REPO_DIR/.vimrc" "$HOME/.vimrc"
-install_config_file "$REPO_DIR/.zshrc" "$HOME/.zshrc"
-install_config_file "$REPO_DIR/.tmux.conf" "$TMUX_CONFIG_ROOT/.tmux.conf"
-mkdir -p "$HOME/.local/bin"
-rsync -ah "$REPO_DIR/bin/select-config" "$HOME/.local/bin/"
-rsync -ah "$REPO_DIR/bin/configure-vim-project" "$HOME/.local/bin/"
-rsync -ah "$REPO_DIR/bin/picker_ui.py" "$HOME/.local/bin/"
-mkdir -p "$HOME/.tmux/bin" "$HOME/.tmux/themes"
-rsync -ah "$REPO_DIR/bin/select-tmux-theme" "$HOME/.tmux/bin/"
-rsync -ah "$REPO_DIR/bin/picker_ui.py" "$HOME/.tmux/bin/"
-rsync -ah "$REPO_DIR/themes/tmux/"*.conf "$HOME/.tmux/themes/"
-clone_or_update https://github.com/tmux-plugins/tpm.git "$HOME/.tmux/plugins/tpm" master
-install_tmux_plugins_from_config
-install_tmux_theme_plugins
-
-mkdir -p "$VIM_CONFIG_DIR/colors" "$VIM_CONFIG_DIR/bin" "$NVIM_CONFIG_DIR/colors"
-mkdir -p "$VIM_CONFIG_DIR/autoload"
-rsync -ah "$REPO_DIR/autoload/configs_project.vim" "$VIM_CONFIG_DIR/autoload/"
-rsync -ah "$REPO_DIR/themes/"*.vim "$VIM_CONFIG_DIR/colors/"
-install_config_file "$REPO_DIR/.vimrc" "$NVIM_CONFIG_DIR/init.vim"
-rsync -ah "$REPO_DIR/themes/"*.vim "$NVIM_CONFIG_DIR/colors/"
-rsync -ah "$REPO_DIR/bin/select-vim-theme" "$VIM_CONFIG_DIR/bin/"
-rsync -ah "$REPO_DIR/bin/picker_ui.py" "$VIM_CONFIG_DIR/bin/"
-
-echo "Installing vim-plug..."
-mkdir -p "$VIM_CONFIG_DIR/autoload"
-clone_or_update https://github.com/junegunn/vim-plug.git "$VIM_PLUG_SRC_DIR" master
-rsync -ah "$VIM_PLUG_SRC_DIR/plug.vim" "$VIM_CONFIG_DIR/autoload/plug.vim"
-
-if should_run "$INSTALL_VIM_PLUGINS" "Install Vim plugins with vim-plug?" yes; then
-    install_vim_plugins_from_config
-    echo "Installing Vim plugins..."
-    "$vim_bin" -Nu "$HOME/.vimrc" -n -es +'PlugInstall --sync' +qa
-    if command -v nvim >/dev/null 2>&1; then
-        nvim --headless -u "$NVIM_CONFIG_DIR/init.vim" +'PlugInstall --sync' +qa
-    fi
-fi
-
-if command -v zsh >/dev/null 2>&1 && should_run "$INSTALL_OH_MY_ZSH" "Install or update oh-my-zsh?" yes; then
-    echo "Installing oh-my-zsh..."
-    clone_or_update https://github.com/ohmyzsh/ohmyzsh.git "$HOME/.oh-my-zsh" master
-    install_zsh_plugins
-fi
-
-if should_run "$INSTALL_NVM" "Install nvm and Node 22?" yes; then
-    install_nvm
-fi
-
-if should_run "$INSTALL_COMPLETION_TOOLS" "Install completion and language-server tools?" yes; then
-    install_json_language_server
-fi
-
-configure_shell_startup
-ensure_default_zsh
-
-echo "Configuring Git..."
-git config --global diff.tool vimdiff
-
-echo "Checking conda setup..."
-maybe_install_conda
-
-echo "Verifying installs..."
-vim --version | head -n 1
-tmux -V
-
-if [ -f "$REPO_DIR/user-install.sh" ]; then
-    echo "Running user-install.sh..."
-    bash "$REPO_DIR/user-install.sh"
-fi
-
-refresh_default_shell
