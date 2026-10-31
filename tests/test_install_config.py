@@ -166,6 +166,65 @@ for path in paths:
                               str(local_bin / 'select-tmux-theme')])
             self.assertTrue(all(Path(path).resolve().is_file() for path in result.stdout.splitlines()))
 
+    def test_anavim_bootstrap_loads_declarations_before_plugin_config(self):
+        if not shutil.which('nvim'):
+            self.skipTest('Neovim is not installed')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / '.config/nvim'
+            (config / 'lua').mkdir(parents=True)
+            (config / 'lua/plugins.lua').write_text('''local packer = require('packer').startup(function(use)
+  use 'EdenEast/nightfox.nvim'
+  use {'nvim-treesitter/nvim-treesitter', run = ':TSUpdate'}
+end)
+-- plugin specific configs go here
+require('missing-plugin-config')
+return packer
+''')
+            packer_dir = root / '.local/share/nvim/site/pack/packer/start/packer.nvim/lua'
+            packer_dir.mkdir(parents=True)
+            (packer_dir / 'packer.lua').write_text('''local module = {}
+function module.startup(declare)
+  declare(function(name)
+    if type(name) == 'string' then
+      local file = assert(io.open(os.getenv('BOOTSTRAP_CAPTURE'), 'w'))
+      file:write(name)
+      file:close()
+    else
+      assert(name.branch == 'master')
+      assert(name.run == ':TSUpdate')
+    end
+  end)
+  vim.api.nvim_create_user_command('PackerSync', function()
+    vim.api.nvim_exec_autocmds('User', { pattern = 'PackerComplete' })
+  end, {})
+  return module
+end
+return module
+''')
+            capture = root / 'declaration'
+            env = {**os.environ, 'HOME': str(root),
+                   'XDG_CONFIG_HOME': str(root / '.config'),
+                   'XDG_DATA_HOME': str(root / '.local/share'),
+                   'XDG_CACHE_HOME': str(root / '.cache'),
+                   'ANAVIM_CONFIG_DIR': str(config), 'BOOTSTRAP_CAPTURE': str(capture)}
+            result = subprocess.run(
+                ['nvim', '--headless', '-u', str(ROOT / 'bin/bootstrap-anavim.lua'), '+PackerSync'],
+                env=env, text=True, capture_output=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(capture.read_text(), 'EdenEast/nightfox.nvim')
+
+    def test_anavim_patch_is_repeatable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'plugins.lua'
+            path.write_text("use {'nvim-treesitter/nvim-treesitter', run = ':TSUpdate'}\n")
+            for _ in range(2):
+                subprocess.run(['python3', str(ROOT / 'bin/patch-anavim.py'), str(path)],
+                               check=True, capture_output=True, text=True)
+            self.assertEqual(path.read_text(),
+                             "use {'nvim-treesitter/nvim-treesitter', branch = 'master', run = ':TSUpdate'}\n")
+
 
 if __name__ == '__main__':
     unittest.main()

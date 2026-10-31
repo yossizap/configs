@@ -1280,6 +1280,144 @@ step_fzf() {
     install_fzf
 }
 
+install_anavim() {
+    local repo="https://github.com/yossizap/anavim.git"
+    local existing_remote backup_dir upstream_plugins local_commits=false
+
+    if [ -d "$NVIM_CONFIG_DIR/.git" ]; then
+        existing_remote="$(git -C "$NVIM_CONFIG_DIR" remote get-url origin 2>/dev/null || true)"
+        if [ "$(normalize_repo_url "$existing_remote")" != "$(normalize_repo_url "$repo")" ]; then
+            echo "Neovim config at $NVIM_CONFIG_DIR is a different Git checkout; move it before installing Anavim." >&2
+            return 1
+        fi
+        if git -C "$NVIM_CONFIG_DIR" rev-parse --verify "origin/$ANAVIM_REF" >/dev/null 2>&1 &&
+            [ "$(git -C "$NVIM_CONFIG_DIR" rev-list --count "origin/$ANAVIM_REF"..HEAD)" -gt 0 ]; then
+            local_commits=true
+        fi
+        # Revert only the compatibility edit we own so the checkout can update.
+        if [ "$(git -C "$NVIM_CONFIG_DIR" status --porcelain)" = ' M lua/plugins.lua' ]; then
+            upstream_plugins="$(mktemp)"
+            git -C "$NVIM_CONFIG_DIR" show HEAD:lua/plugins.lua > "$upstream_plugins"
+            python3 "$REPO_DIR/bin/patch-anavim.py" "$upstream_plugins"
+            if cmp -s "$upstream_plugins" "$NVIM_CONFIG_DIR/lua/plugins.lua"; then
+                git -C "$NVIM_CONFIG_DIR" restore -- lua/plugins.lua
+            fi
+            rm -f "$upstream_plugins"
+        fi
+    elif [ -e "$NVIM_CONFIG_DIR" ] || [ -L "$NVIM_CONFIG_DIR" ]; then
+        backup_dir="$NVIM_CONFIG_DIR.bak"
+        if [ -e "$backup_dir" ] || [ -L "$backup_dir" ]; then
+            backup_dir="$NVIM_CONFIG_DIR.bak.$(date +%Y%m%d-%H%M%S)"
+            if [ -e "$backup_dir" ] || [ -L "$backup_dir" ]; then
+                echo "Cannot back up Neovim config: $backup_dir already exists." >&2
+                return 1
+            fi
+        fi
+        mv -- "$NVIM_CONFIG_DIR" "$backup_dir"
+        echo "Backed up Neovim config to $backup_dir"
+    fi
+    if [ "$local_commits" = true ]; then
+        echo "Preserving local Anavim commits at $NVIM_CONFIG_DIR"
+    else
+        clone_or_update "$repo" "$NVIM_CONFIG_DIR" "$ANAVIM_REF"
+    fi
+    python3 "$REPO_DIR/bin/patch-anavim.py" "$NVIM_CONFIG_DIR/lua/plugins.lua"
+    bootstrap_anavim_plugins
+}
+
+bootstrap_anavim_plugins() {
+    local data_dir packer_dir parser_dir startup_output parser_output parser
+    local missing_parsers=()
+
+    if ! command -v nvim >/dev/null 2>&1; then
+        echo "Neovim is not installed; Anavim plugins will install after Neovim is installed."
+        return
+    fi
+    if [ "$OFFLINE_MODE" = true ]; then
+        echo "Offline mode: skipping Anavim plugin sync. Run :PackerSync when online."
+        return
+    fi
+
+    install_tree_sitter_cli
+    data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/nvim"
+    packer_dir="$data_dir/site/pack/packer/start/packer.nvim"
+    clone_or_update https://github.com/wbthomason/packer.nvim.git "$packer_dir" master
+
+    echo "Installing Anavim plugins with Packer..."
+    ANAVIM_CONFIG_DIR="$NVIM_CONFIG_DIR" timeout 180s \
+        nvim --headless -u "$REPO_DIR/bin/bootstrap-anavim.lua" '+PackerSync'
+
+    parser_dir="$data_dir/site/pack/packer/start/nvim-treesitter/parser"
+    for parser in bash c cpp json lua python swift; do
+        if [ ! -f "$parser_dir/$parser.so" ]; then
+            missing_parsers+=("$parser")
+        fi
+    done
+    if [ "${#missing_parsers[@]}" -gt 0 ]; then
+        echo "Installing Anavim Treesitter parsers: ${missing_parsers[*]}"
+        parser_output="$(timeout 180s nvim --headless -u "$NVIM_CONFIG_DIR/init.lua" \
+            "+TSInstallSync! ${missing_parsers[*]}" +qa 2>&1)" || {
+            printf '%s\n' "$parser_output" >&2
+            return 1
+        }
+        if grep -Eq 'Error in |Error detected|E[0-9]{3,}|^error:' <<< "$parser_output"; then
+            printf '%s\n' "$parser_output" >&2
+            echo "Anavim Treesitter parser installation failed." >&2
+            return 1
+        fi
+        for parser in "${missing_parsers[@]}"; do
+            if [ ! -f "$parser_dir/$parser.so" ]; then
+                echo "Anavim Treesitter parser was not installed: $parser" >&2
+                return 1
+            fi
+        done
+    fi
+
+    # Neovim can report Lua startup errors while still exiting successfully.
+    startup_output="$(nvim --headless -u "$NVIM_CONFIG_DIR/init.lua" +qa 2>&1)" || {
+        printf '%s\n' "$startup_output" >&2
+        return 1
+    }
+    if grep -Eq 'Error in |Error detected|E[0-9]{3,}' <<< "$startup_output"; then
+        printf '%s\n' "$startup_output" >&2
+        echo "Anavim startup still has plugin errors; inspect the output above." >&2
+        return 1
+    fi
+}
+
+install_tree_sitter_cli() {
+    local cli_root="$HOME/.local/share/configs/tree-sitter-cli"
+    local version="${TREE_SITTER_CLI_VERSION:-0.25.10}"
+
+    if command -v tree-sitter >/dev/null 2>&1 &&
+        [ "$(tree-sitter --version 2>/dev/null)" = "tree-sitter $version" ]; then
+        return
+    fi
+    mkdir -p "$HOME/.local/bin"
+    if command -v npm >/dev/null 2>&1; then
+        echo "Installing tree-sitter CLI with npm..."
+        if npm install --prefix "$cli_root" --no-audit --no-fund \
+            "tree-sitter-cli@$version"; then
+            ln -sfn "$cli_root/node_modules/.bin/tree-sitter" "$HOME/.local/bin/tree-sitter"
+            export PATH="$HOME/.local/bin:$PATH"
+            if [ "$(tree-sitter --version 2>/dev/null)" = "tree-sitter $version" ]; then
+                return
+            fi
+        fi
+    fi
+    if command -v cargo >/dev/null 2>&1; then
+        echo "Building tree-sitter CLI with Cargo..."
+        if [ -L "$HOME/.local/bin/tree-sitter" ]; then
+            unlink "$HOME/.local/bin/tree-sitter"
+        fi
+        cargo install --locked --force --version "$version" --root "$HOME/.local" tree-sitter-cli
+        export PATH="$HOME/.local/bin:$PATH"
+        [ "$(tree-sitter --version 2>/dev/null)" = "tree-sitter $version" ] && return
+    fi
+    echo "A working tree-sitter CLI is required by Anavim's Swift parser." >&2
+    return 1
+}
+
 step_config_files() {
     echo "Copying configuration files..."
     install_config_file "$REPO_DIR/.bashrc" "$HOME/.bashrc"
@@ -1300,29 +1438,41 @@ step_config_files() {
     install_tmux_plugins_from_config
     install_tmux_theme_plugins
 
-    mkdir -p "$VIM_CONFIG_DIR/colors" "$VIM_CONFIG_DIR/bin" "$NVIM_CONFIG_DIR/colors"
+    mkdir -p "$VIM_CONFIG_DIR/colors" "$VIM_CONFIG_DIR/bin"
     mkdir -p "$VIM_CONFIG_DIR/autoload"
     rsync -ah "$REPO_DIR/autoload/configs_project.vim" "$VIM_CONFIG_DIR/autoload/"
     rsync -ah "$REPO_DIR/themes/"*.vim "$VIM_CONFIG_DIR/colors/"
-    install_config_file "$REPO_DIR/.vimrc" "$NVIM_CONFIG_DIR/init.vim"
-    rsync -ah "$REPO_DIR/themes/"*.vim "$NVIM_CONFIG_DIR/colors/"
     rsync -ah "$REPO_DIR/bin/select-vim-theme" "$VIM_CONFIG_DIR/bin/"
     rsync -ah "$REPO_DIR/bin/picker_ui.py" "$VIM_CONFIG_DIR/bin/"
 
-    local vim_dir_literal vim_rc vim_rc_tmp
+    local vim_dir_literal vim_rc_tmp
     vim_dir_literal="$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$VIM_CONFIG_DIR")"
-    for vim_rc in "$HOME/.vimrc" "$NVIM_CONFIG_DIR/init.vim"; do
-        vim_rc_tmp="$(mktemp)"
-        printf 'let g:configs_vim_dir = %s\n' "$vim_dir_literal" > "$vim_rc_tmp"
-        cat "$vim_rc" >> "$vim_rc_tmp"
-        chmod --reference="$vim_rc" "$vim_rc_tmp"
-        mv "$vim_rc_tmp" "$vim_rc"
-    done
+    vim_rc_tmp="$(mktemp)"
+    printf 'let g:configs_vim_dir = %s\n' "$vim_dir_literal" > "$vim_rc_tmp"
+    cat "$HOME/.vimrc" >> "$vim_rc_tmp"
+    chmod --reference="$HOME/.vimrc" "$vim_rc_tmp"
+    mv "$vim_rc_tmp" "$HOME/.vimrc"
 
     echo "Installing vim-plug..."
     mkdir -p "$VIM_CONFIG_DIR/autoload"
     clone_or_update https://github.com/junegunn/vim-plug.git "$VIM_PLUG_SRC_DIR" master
     rsync -ah "$VIM_PLUG_SRC_DIR/plug.vim" "$VIM_CONFIG_DIR/autoload/plug.vim"
+}
+
+step_anavim() {
+    install_anavim
+}
+
+step_herdr() {
+    install_config_file "$REPO_DIR/herdr/config.toml" "$HOME/.config/herdr/config.toml"
+    if command -v herdr >/dev/null 2>&1; then
+        return
+    fi
+    if [ "$OFFLINE_MODE" = true ]; then
+        echo "Offline mode: install Herdr when online."
+        return
+    fi
+    curl -fsSL https://herdr.dev/install.sh | sh
 }
 
 step_vim_plugins() {
@@ -1331,9 +1481,6 @@ step_vim_plugins() {
         install_vim_plugins_from_config
         echo "Installing Vim plugins..."
         "$vim_bin" -Nu "$HOME/.vimrc" -n -es +'PlugInstall --sync' +qa
-        if command -v nvim >/dev/null 2>&1; then
-            nvim --headless -u "$NVIM_CONFIG_DIR/init.vim" +'PlugInstall --sync' +qa
-        fi
     fi
 }
 
@@ -1411,7 +1558,7 @@ EOF
     fi
 }
 
-INSTALL_STEPS=(common completion locale wsl extra-tools docker groups nerd-font terminal-font zsh vim tmux fzf config-files vim-plugins oh-my-zsh nvm language-server shell git conda verify user-hook refresh-shell)
+INSTALL_STEPS=(common completion locale wsl extra-tools docker groups nerd-font terminal-font zsh vim tmux herdr fzf config-files vim-plugins oh-my-zsh nvm anavim language-server shell git conda verify user-hook refresh-shell)
 validate_step_prerequisites() {
     local selected=" $* "
     if [[ "$selected" == *" language-server "* ]] && [ "$INSTALL_COMPLETION_TOOLS" != false ] &&

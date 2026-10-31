@@ -27,6 +27,10 @@ For automation, run `bash install.sh --all --config /path/to/install-config.json
 
 The supported Ubuntu releases are the LTS versions under standard Canonical maintenance: 22.04, 24.04, and 26.04. A Docker smoke test runs the installer on each release in GitHub Actions.
 
+Vim keeps this repository's `.vimrc` and vim-plug plugins. Neovim can use [Anavim](https://github.com/yossizap/anavim) at `~/.config/nvim`. Run `bash install.sh --step anavim` to install it. The step is optional and installs its plugins and Treesitter parsers when online.
+
+Herdr installs by default; run `bash install.sh --step herdr` to install only Herdr. Inside tmux, tmux keeps `Ctrl+b` and Herdr uses `Ctrl+a`. In Herdr, press PageUp/PageDown to scroll agent sessions, or `Ctrl+a [` for copy mode (`k`, PageUp, and `q` to leave). `Ctrl+b [` still opens outer tmux copy mode. Other Herdr shortcuts stay behind `Ctrl+a`; press `Ctrl+a ?` for help.
+
 Run `select-config` to select terminal fonts and zsh, Vim, or tmux themes. Use Left to go back, Right or Enter to select, and `p` to preview.
 
 Optional machine-specific settings can be added to `~/.vimrc.local`, `~/.tmux.conf.local`, and `~/.zshrc.local`. They load after the repository configuration and are not overwritten by the installer.
