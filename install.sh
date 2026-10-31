@@ -1464,7 +1464,8 @@ step_anavim() {
 }
 
 step_herdr() {
-    install_config_file "$REPO_DIR/herdr/config.toml" "$HOME/.config/herdr/config.toml"
+    python3 "$REPO_DIR/herdr/merge-config.py" "$REPO_DIR/herdr/config.toml" "$HOME/.config/herdr/config.toml"
+    install -Dm755 "$REPO_DIR/herdr/herdr-paste" "$HOME/.local/bin/herdr-paste"
     if command -v herdr >/dev/null 2>&1; then
         return
     fi

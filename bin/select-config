@@ -2,6 +2,7 @@
 import curses
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,8 @@ ZSHRC = Path(os.environ.get("ZSHRC", HOME / ".zshrc"))
 OMZ_THEMES = Path(os.environ.get("ZSH_THEME_DIR", HOME / ".oh-my-zsh/themes"))
 FONT_SIZES = ["11", "12", "13", "14", "15", "16", "18"]
 DEFAULT_FONT_SIZE = os.environ.get("NERD_FONT_SIZE", "14")
+ZSH_PREVIEW_PANE = os.environ.get("ZSH_THEME_PREVIEW_PANE")
+ZSH_PREVIEW_DIR = os.environ.get("ZSH_THEME_PREVIEW_DIR")
 
 
 def run(argv, **kwargs):
@@ -30,8 +33,9 @@ def draw_screen(stdscr, title, items, selected, detail):
     stdscr.erase()
     height, width = stdscr.getmaxyx()
     add_text(stdscr, 0, 2, title, width - 4, curses.A_BOLD)
-    add_text(stdscr, 0, max(0, width - 45), "Left back  Right/Enter select  q quit", 43)
-    if height < 10 or width < 64:
+    help_text = "q quit  Enter select" if width < 85 else "Left back  Right/Enter select  q quit"
+    add_text(stdscr, 0, max(0, width - len(help_text) - 2), help_text, len(help_text))
+    if height < 10 or width < 58:
         add_text(stdscr, 2, 2, "Terminal is too small.", width - 4)
         stdscr.refresh()
         return
@@ -79,7 +83,8 @@ def leave_curses_run(stdscr, argv):
     curses.endwin()
     try:
         subprocess.run(argv, check=False)
-        input("\nPress Enter to return to the picker...")
+        if "TMUX" not in os.environ:
+            input("\nPress Enter to return to the picker...")
     finally:
         curses.reset_prog_mode()
         curses.curs_set(0)
@@ -276,11 +281,29 @@ def preview_zsh_theme(stdscr, theme):
 def pick_zsh_theme(stdscr):
     themes = zsh_themes()
     selected = 0
+    if ZSHRC.exists():
+        match = re.search(r'(?m)^\s*ZSH_THEME=["\']?([^"\'\s]+)', ZSHRC.read_text(encoding="utf-8"))
+        if match and match.group(1) in themes:
+            selected = themes.index(match.group(1))
     message = ""
+    previewed = None
     while True:
         if not themes:
             return "No Oh My Zsh themes found."
         theme = themes[selected]
+        if ZSH_PREVIEW_PANE and ZSH_PREVIEW_DIR and theme != previewed:
+            preview_rc = Path(ZSH_PREVIEW_DIR) / ".zshrc"
+            preview_rc.write_text(
+                f'export ZSH={shlex.quote(os.environ.get("ZSH", str(HOME / ".oh-my-zsh")))}\n'
+                f'ZSH_THEME={shlex.quote(theme)}\n'
+                'plugins=(git)\nsource "$ZSH/oh-my-zsh.sh"\n'
+                f'print "Previewing zsh theme: {theme}"\n',
+                encoding="utf-8",
+            )
+            preview_command = shlex.join(["env", f"ZDOTDIR={ZSH_PREVIEW_DIR}", "zsh", "-i"])
+            subprocess.run(["tmux", "respawn-pane", "-k", "-t", ZSH_PREVIEW_PANE,
+                            preview_command], check=False)
+            previewed = theme
         draw_screen(
             stdscr,
             "Zsh Theme",
@@ -290,7 +313,7 @@ def pick_zsh_theme(stdscr):
                 "Oh My Zsh theme.",
                 f"Theme: {theme}",
                 "",
-                "p previews in a temporary zsh shell.",
+                "Move to preview in the zsh window." if ZSH_PREVIEW_PANE else "p previews in a temporary zsh shell.",
                 "Right/Enter saves to .zshrc.",
                 "Left returns to the main menu.",
                 "",
@@ -305,10 +328,34 @@ def pick_zsh_theme(stdscr):
             selected = (selected - 1) % len(themes)
         elif key in (curses.KEY_DOWN, ord("j")):
             selected = (selected + 1) % len(themes)
-        elif key == ord("p"):
+        elif key == ord("p") and not ZSH_PREVIEW_PANE:
             message = preview_zsh_theme(stdscr, theme)
         elif key in (curses.KEY_RIGHT, ord("l"), curses.KEY_ENTER, 10, 13):
             return save_zsh_theme(theme)
+
+
+def live_zsh_picker(stdscr):
+    curses.def_prog_mode()
+    curses.endwin()
+    with tempfile.TemporaryDirectory(prefix="zsh-theme-live-") as tmp:
+        pane = None
+        try:
+            pane = subprocess.check_output(
+                ["tmux", "new-window", "-P", "-F", "#{pane_id}", "-n", "Zsh theme preview", "zsh -i"],
+                text=True,
+            ).strip()
+            command = shlex.join([sys.executable, str(Path(__file__).resolve()), "--zsh-theme-popup"])
+            cols = int(command_output(["tmux", "display-message", "-p", "#{client_width}"]).strip())
+            width = min(max(62, round(cols * 0.52)), cols - 2)
+            subprocess.run(["tmux", "display-popup", "-E", "-e", f"ZSH_THEME_PREVIEW_PANE={pane}",
+                            "-e", f"ZSH_THEME_PREVIEW_DIR={tmp}", "-t", pane, "-w", str(width),
+                            "-h", "75%", "-T", "Zsh themes", command], check=False)
+        finally:
+            if pane:
+                subprocess.run(["tmux", "kill-window", "-t", pane], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            curses.reset_prog_mode()
+            curses.curs_set(0)
+            stdscr.keypad(True)
 
 
 def main(stdscr):
@@ -341,7 +388,11 @@ def main(stdscr):
         if action == "Terminal font":
             message = pick_terminal_font(stdscr)
         elif action == "Zsh theme":
-            message = pick_zsh_theme(stdscr)
+            if "TMUX" in os.environ:
+                live_zsh_picker(stdscr)
+                message = "Returned from zsh theme picker."
+            else:
+                message = pick_zsh_theme(stdscr)
         elif action == "Vim theme":
             leave_curses_run(stdscr, [str(SCRIPT_DIR / "select-vim-theme")])
             message = "Returned from Vim theme picker."
@@ -351,4 +402,12 @@ def main(stdscr):
 
 
 if __name__ == "__main__":
-    curses.wrapper(main)
+    if sys.argv[1:] == ["--zsh-theme-popup"]:
+        curses.wrapper(pick_zsh_theme)
+    elif sys.argv[1:] == ["--zsh-theme"]:
+        if "TMUX" in os.environ:
+            curses.wrapper(live_zsh_picker)
+        else:
+            curses.wrapper(pick_zsh_theme)
+    else:
+        curses.wrapper(main)

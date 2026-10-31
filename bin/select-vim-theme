@@ -2,6 +2,7 @@
 import argparse
 import curses
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -19,6 +20,7 @@ VIM_CONFIG_DIR = Path(os.environ.get(
 ))
 THEME_FILE = Path(os.environ.get("VIM_THEME_FILE", VIM_CONFIG_DIR / "theme.vim"))
 PREVIEW = os.environ.get("VIM_THEME_PREVIEW", "true") != "false"
+LIVE_FILE = os.environ.get("VIM_THEME_LIVE_FILE")
 REPO_THEME_DIR = Path(os.environ.get(
     "VIM_THEME_SOURCE_DIR", SCRIPT_DIR.parent / "themes" if (SCRIPT_DIR.parent / "themes").is_dir() else VIM_CONFIG_DIR / "colors"
 ))
@@ -137,8 +139,9 @@ def draw(stdscr, title, items, selected, detail, query=""):
     stdscr.erase()
     height, width = stdscr.getmaxyx()
     add_text(stdscr, 0, 2, title, width - 4, curses.A_BOLD)
-    add_text(stdscr, 0, max(0, width - 54), "/ search  p preview  i install  Right/Enter save", 52)
-    if height < 10 or width < 70:
+    help_text = "q quit  Enter save" if width < 85 else "/ search  p preview  i install  Right/Enter save"
+    add_text(stdscr, 0, max(0, width - len(help_text) - 2), help_text, len(help_text))
+    if height < 10 or width < 58:
         add_text(stdscr, 2, 2, "Terminal is too small.", width - 4)
         stdscr.refresh()
         return
@@ -270,18 +273,22 @@ def picker(stdscr, themes, missing, runtimepath):
     selected = 0
     query = ""
     message = ""
+    previewed = None
 
     while True:
         shown = filter_themes(themes, query)
         if shown:
             selected = min(selected, len(shown) - 1)
             theme = shown[selected]
+            if LIVE_FILE and (theme.background, theme.name) != previewed:
+                Path(LIVE_FILE).write_text(f"{theme.background}\n{theme.name}\n")
+                previewed = (theme.background, theme.name)
             detail = [
                 f"Theme: {theme.name}",
                 f"Background: {theme.background}",
                 "",
                 "Right/Enter saves.",
-                "p previews in Vim.",
+                "Move to preview in Vim." if LIVE_FILE else "p previews in Vim.",
                 "/ searches by theme or background.",
                 "i runs PlugInstall for missing popular themes.",
                 "q quits.",
@@ -334,7 +341,7 @@ def picker(stdscr, themes, missing, runtimepath):
                 curses.curs_set(0)
                 stdscr.keypad(True)
             return "reload"
-        elif key == ord("p") and theme:
+        elif key == ord("p") and theme and not LIVE_FILE:
             if PREVIEW:
                 curses.def_prog_mode()
                 curses.endwin()
@@ -347,7 +354,48 @@ def picker(stdscr, themes, missing, runtimepath):
             message = f"Previewed {theme.name}."
         elif key in (curses.KEY_RIGHT, ord("l"), curses.KEY_ENTER, 10, 13) and theme:
             write_theme(theme)
+            if LIVE_FILE:
+                return "saved"
             message = f"Saved {THEME_FILE}"
+
+
+def live_picker(runtimepath):
+    with tempfile.TemporaryDirectory(prefix="vim-theme-live-") as tmp:
+        tmp = Path(tmp)
+        choice = tmp / "choice"
+        choice.touch()
+        sample = tmp / "preview.py"
+        sample.write_text('''# Vim theme preview\n\ndef greet(name):\n    message = f"Hello, {name}!"\n    return message\n\n\nfor name in ("Vim", "tmux", "Herdr"):\n    print(greet(name))\n''')
+        vimrc = tmp / "preview.vim"
+        vimrc.write_text(f'''set nocompatible
+set runtimepath^={runtimepath}
+syntax on
+if has('termguicolors') | set termguicolors | endif
+set number relativenumber laststatus=2
+let g:theme_choice = '{choice}'
+let g:theme_last = ''
+function! ThemeWatch(timer)
+  let lines = readfile(g:theme_choice)
+  if len(lines) < 2 | return | endif
+  let key = join(lines, '/')
+  if key ==# g:theme_last | return | endif
+  let g:theme_last = key
+  execute 'set background=' . lines[0]
+  silent! execute 'colorscheme ' . lines[1]
+  execute 'set statusline=Theme:\\ ' . lines[1]
+  redraw!
+endfunction
+call timer_start(150, function('ThemeWatch'), {{'repeat': -1}})
+''')
+        command = shlex.join(["vim", "-Nu", str(vimrc), "-n", str(sample)])
+        pane = subprocess.check_output(["tmux", "new-window", "-P", "-F", "#{pane_id}", "-c", str(tmp), "-n", "Vim theme preview", command], text=True).strip()
+        try:
+            popup = shlex.join([sys.executable, str(Path(__file__).resolve()), "--inside-popup"])
+            cols = int(subprocess.check_output(["tmux", "display-message", "-p", "#{client_width}"], text=True).strip())
+            width = min(max(62, round(cols * 0.52)), cols - 2)
+            subprocess.run(["tmux", "display-popup", "-E", "-e", f"VIM_THEME_LIVE_FILE={choice}", "-t", pane, "-w", str(width), "-h", "75%", "-T", "Vim themes", popup], check=False)
+        finally:
+            subprocess.run(["tmux", "kill-window", "-t", pane], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
 
 def theme_by_name(themes, name, background=None):
@@ -362,6 +410,7 @@ def main():
     parser.add_argument("--list", action="store_true", help="list available themes")
     parser.add_argument("--save", metavar="THEME", help="save a theme without opening the UI")
     parser.add_argument("--background", choices=["dark", "light"], help="background for --save")
+    parser.add_argument("--inside-popup", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
     check_vim()
@@ -378,6 +427,9 @@ def main():
             theme = theme_by_name(themes, args.save, args.background)
             write_theme(theme)
             print(f"Saved {THEME_FILE}")
+            return
+        if "TMUX" in os.environ and not args.inside_popup:
+            live_picker(rtp)
             return
         while True:
             result = curses.wrapper(picker, themes, missing, rtp)

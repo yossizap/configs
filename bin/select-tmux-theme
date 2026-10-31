@@ -2,6 +2,9 @@
 import argparse
 import curses
 import os
+import re
+import shlex
+import signal
 import shutil
 import subprocess
 import sys
@@ -21,6 +24,49 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_THEME_DIR = Path(os.environ.get("TMUX_THEME_SOURCE_DIR", SCRIPT_DIR.parent / "themes/tmux"))
 TMUX_CONF = Path(os.environ.get("TMUX_CONF", HOME / ".tmux.conf"))
 OFFLINE_MODE = os.environ.get("OFFLINE_MODE", "false") == "true"
+LIVE_POPUP = os.environ.get("TMUX_THEME_POPUP") == "1"
+LIVE_ROOT = os.environ.get("TMUX_THEME_PREVIEW_ROOT")
+HERDR_CONFIG = Path(os.environ.get("HERDR_CONFIG_PATH", HOME / ".config/herdr/config.toml"))
+
+# Pair exact built-in variants, with a custom palette for Yossi's Molokai.
+HERDR_THEMES = {
+    "yossi-plain": "yossi-molokai",
+    "yossi-powerline": "yossi-molokai",
+    "catppuccin-latte": "catppuccin-latte",
+    "catppuccin-mocha": "catppuccin-mocha",
+    "tokyonight-night": "tokyo-night",
+    "tokyonight-day": "tokyo-night-day",
+    "dracula": "dracula",
+    "gruvbox-dark": "gruvbox",
+    "gruvbox-light": "gruvbox-light",
+    "nord": "nord",
+    "onedark": "one-dark",
+    "rose-pine": "rose-pine",
+    "solarized-dark": "solarized",
+    "solarized-light": "solarized-light",
+}
+HERDR_MOLOKAI = """# Managed by select-tmux-theme: Yossi Molokai
+[theme.custom]
+panel_bg = "#1b1d1e"
+sidebar_bg = "#1b1d1e"
+active_row_bg = "#293739"
+selection_bg = "#403d3d"
+surface0 = "#232526"
+surface1 = "#293739"
+surface_dim = "#080808"
+overlay0 = "#465457"
+overlay1 = "#808080"
+text = "#f8f8f2"
+subtext0 = "#7e8e91"
+accent = "#a6e22e"
+green = "#a6e22e"
+yellow = "#e6db74"
+red = "#f92672"
+blue = "#66d9ef"
+teal = "#66d9ef"
+peach = "#fd971f"
+mauve = "#ae81ff"
+"""
 
 
 @dataclass(frozen=True)
@@ -156,20 +202,24 @@ set -g pane-active-border-style default
 set -g message-style default
 set -g message-command-style default
 set -g mode-style default
+set -g menu-style default
+set -g menu-selected-style default
+set -g popup-style default
+set -g popup-border-style default
+set -g window-status-bell-style default
 """
 
 
-def upstream_config(theme):
-    lines = [upstream_reset(), f"set -g @plugin '{theme.repo}'\n"]
+def upstream_config(theme, include_plugin=True):
+    lines = [upstream_reset()]
     if theme.family == "Catppuccin":
         lines.append(f"""set -g @catppuccin_flavor '{theme.variant}'
+set -g @catppuccin_reset 'true'
 set -g @catppuccin_window_status_style 'rounded'
 set -g status-left ""
 set -g status-right-length 100
 set -g status-left-length 100
 set -g status-right "#{{E:@catppuccin_status_application}}"
-set -agF status-right "#{{E:@catppuccin_status_cpu}}"
-set -agF status-right "#{{E:@catppuccin_status_ram}}"
 set -ag status-right "#{{E:@catppuccin_status_session}}"
 set -ag status-right "#{{E:@catppuccin_status_uptime}}"
 """)
@@ -193,10 +243,19 @@ set -g @tokyo-night-tmux_show_music 0
         lines.append(f"set -g @tmux-gruvbox '{theme.variant}'\n")
     elif theme.family == "Solarized":
         lines.append(f"set -g @colors-solarized '{theme.variant}'\n")
+    elif theme.family == "Dracula":
+        lines.append('set -g @dracula-show-left-icon ""\n')
+    if include_plugin:
+        plugin = tmux_plugin_cache(theme) / theme.entrypoint
+        lines.append(f'run-shell -b "{plugin}"\n')
     return "".join(lines)
 
 
 def save_theme(theme):
+    if theme.kind == "upstream":
+        cache = tmux_plugin_cache(theme)
+        if not (cache / theme.entrypoint).exists():
+            clone_theme(theme, cache)
     THEME_FILE.parent.mkdir(parents=True, exist_ok=True)
     THEME_DIR.mkdir(parents=True, exist_ok=True)
     if theme.kind == "local":
@@ -206,35 +265,146 @@ def save_theme(theme):
             shutil.copy2(source, target)
         if theme.variant == "powerline":
             write_my_powerline(source, POWERLINE_THEME)
-            THEME_FILE.write_text(f'source-file "{target}"\nsource-file "{POWERLINE_THEME}"\n', encoding="utf-8")
+            THEME_FILE.write_text(f'{upstream_reset()}source-file "{target}"\nsource-file "{POWERLINE_THEME}"\n', encoding="utf-8")
         else:
-            THEME_FILE.write_text(f'source-file "{target}"\n{plain_status()}', encoding="utf-8")
+            THEME_FILE.write_text(f'{upstream_reset()}source-file "{target}"\n{plain_status()}', encoding="utf-8")
     else:
         THEME_FILE.write_text(upstream_config(theme), encoding="utf-8")
     apply_theme(theme)
+    sync_herdr_theme(theme)
+
+
+def sync_herdr_theme(theme):
+    name = HERDR_THEMES.get(theme.key)
+    if not name or not shutil.which("herdr"):
+        return
+    content = HERDR_CONFIG.read_text(encoding="utf-8") if HERDR_CONFIG.exists() else ""
+    content = re.sub(
+        r"(?ms)^# Managed by select-tmux-theme: Yossi Molokai\n\[theme\.custom\]\n.*?(?=^\[|\Z)",
+        "", content,
+    )
+    builtin = "catppuccin" if name == "yossi-molokai" else name
+    section = re.search(r"(?m)^\[theme\]\s*$", content)
+    if section is None:
+        content += f'\n[theme]\nname = "{builtin}"\nauto_switch = false\n'
+    else:
+        end = re.search(r"(?m)^\[", content[section.end():])
+        end_pos = section.end() + end.start() if end else len(content)
+        head, body, tail = content[:section.end()], content[section.end():end_pos], content[end_pos:]
+        for key, value in (("name", f'"{builtin}"'), ("auto_switch", "false")):
+            pattern = rf"(?m)^{key}\s*=.*$"
+            line = f"{key} = {value}"
+            body = re.sub(pattern, lambda _: line, body, count=1) if re.search(pattern, body) else body + "\n" + line
+        content = head + body.rstrip("\n") + "\n\n" + tail.lstrip("\n")
+    if name == "yossi-molokai":
+        content = content.rstrip() + "\n\n" + HERDR_MOLOKAI
+    HERDR_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    HERDR_CONFIG.write_text(content, encoding="utf-8")
+    subprocess.run(["herdr", "server", "reload-config"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
 
 def apply_theme(theme):
-    if "TMUX" not in os.environ:
-        return
-    if not TMUX_CONF.exists():
-        return
-    subprocess.run(["tmux", "source-file", "-q", str(TMUX_CONF)], check=False)
-    installer = HOME / ".tmux/plugins/tpm/bin/install_plugins"
     if theme.kind == "upstream":
-        installed = HOME / ".tmux/plugins" / tmux_plugin_name(theme)
         cache = tmux_plugin_cache(theme)
-        shutil.rmtree(installed, ignore_errors=True)
-        if (cache / ".git").is_dir():
-            subprocess.run(
-                ["git", "clone", "--depth", "1", str(cache), str(installed)],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=True,
-            )
-        elif installer.exists():
-            subprocess.run([str(installer)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-        subprocess.run(["tmux", "source-file", "-q", str(TMUX_CONF)], check=False)
+        if not (cache / theme.entrypoint).exists():
+            clone_theme(theme, cache)
+    if "TMUX" not in os.environ or not TMUX_CONF.exists():
+        return
+    subprocess.run(["tmux", "source-file", "-q", str(TMUX_CONF)], check=True)
+
+
+def live_preview_theme(theme):
+    if not LIVE_ROOT:
+        raise RuntimeError("missing isolated tmux preview")
+    root = Path(LIVE_ROOT)
+    generation = len(list(root.glob("theme-[0-9]*")))
+    stage = root / f"theme-{generation}"
+    stage.mkdir()
+    socket = f"theme-live-{os.getpid()}-{generation}"
+    (stage / "socket").write_text(socket)
+    wrapper = stage / "bin"
+    wrapper.mkdir()
+    tmux_bin = shutil.which("tmux")
+    (wrapper / "tmux").write_text(f'#!/bin/sh\nexec "{tmux_bin}" -L "{socket}" "$@"\n')
+    (wrapper / "tmux").chmod(0o755)
+    conf = stage / "tmux.conf"
+    if theme.kind == "local":
+        source = local_theme_path()
+        if theme.variant == "powerline":
+            powerline = stage / "powerline.conf"
+            write_my_powerline(source, powerline)
+            conf.write_text(f'source-file "{source}"\nsource-file "{powerline}"\n')
+        else:
+            conf.write_text(f'source-file "{source}"\n{plain_status()}')
+    else:
+        plugin = HOME / ".tmux/plugins" / tmux_plugin_name(theme)
+        if not (plugin / theme.entrypoint).exists():
+            plugin = tmux_plugin_cache(theme)
+        if not (plugin / theme.entrypoint).exists():
+            raise FileNotFoundError(f"Install {theme.repo} to preview this theme")
+        conf.write_text(upstream_config(theme, include_plugin=False) + f'run-shell -b "PATH={wrapper}:$PATH {plugin / theme.entrypoint}"\n')
+    env = os.environ.copy()
+    env.pop("TMUX", None)
+    env["TMUX_THEME_PREVIEW"] = "1"
+    env["CONFIGS_SKIP_ZSH_THEME_PICKER"] = "1"
+    run([tmux_bin, "-L", socket, "-f", str(conf), "new-session", "-d", "-s", "preview", "-n", "sample", "zsh -i"], env=env)
+    try:
+        server_pid = subprocess.check_output([tmux_bin, "-L", socket, "display-message", "-p", "#{pid}"], env=env, text=True, timeout=2).strip()
+        (root / f"{socket}.pid").write_text(server_pid)
+    except (subprocess.SubprocessError, OSError):
+        pass
+    socket_file = root / "current-socket"
+    old = socket_file.read_text().strip() if socket_file.exists() else ""
+    socket_file.write_text(socket)
+    if old:
+        stop_preview_server(old, root)
+
+
+def stop_preview_server(socket, root):
+    try:
+        subprocess.run(["tmux", "-L", socket, "kill-server"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2, check=False)
+    except subprocess.TimeoutExpired:
+        pid_file = root / f"{socket}.pid"
+        if pid_file.exists():
+            try:
+                os.kill(int(pid_file.read_text()), signal.SIGKILL)
+            except (ValueError, ProcessLookupError, PermissionError):
+                pass
+
+
+def live_tmux_picker():
+    with tempfile.TemporaryDirectory(prefix="tmux-theme-popup-") as tmp:
+        tmp = Path(tmp)
+        tmux_bin = shutil.which("tmux")
+        watcher = tmp / "attach-preview"
+        watcher.write_text(f'''#!/bin/sh
+while [ ! -f "{tmp / 'stop'}" ]; do
+    if [ -s "{tmp / 'current-socket'}" ]; then
+        socket=$(cat "{tmp / 'current-socket'}")
+        env -u TMUX "{tmux_bin}" -L "$socket" attach -t preview 2>/dev/null
+    fi
+    sleep 0.1
+done
+''')
+        watcher.chmod(0o755)
+        preview_pane = None
+        try:
+            preview_pane = subprocess.check_output(["tmux", "new-window", "-P", "-F", "#{pane_id}", "-n", "Tmux theme preview", str(watcher)], text=True).strip()
+            command = shlex.join([sys.executable, str(Path(__file__).resolve()), "--inside-popup"])
+            subprocess.run([
+                "tmux", "display-popup", "-E", "-t", preview_pane,
+                "-e", "TMUX_THEME_POPUP=1",
+                "-e", f"TMUX_THEME_PREVIEW_ROOT={tmp}",
+                "-w", "90%", "-h", "85%", "-T", "Tmux themes", command,
+            ], check=False)
+        finally:
+            (tmp / "stop").touch()
+            if preview_pane:
+                subprocess.run(["tmux", "kill-window", "-t", preview_pane], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            for stage in tmp.glob("theme-[0-9]*"):
+                socket_file = stage / "socket"
+                if socket_file.exists():
+                    stop_preview_server(socket_file.read_text().strip(), tmp)
 
 
 def clone_theme(theme, dest):
@@ -245,8 +415,12 @@ def clone_theme(theme, dest):
         run(["git", "clone", "--depth", "1", str(cache), str(dest)], stdout=subprocess.DEVNULL)
         return
     if (installed / ".git").is_dir():
-        run(["git", "clone", "--depth", "1", str(installed), str(dest)], stdout=subprocess.DEVNULL)
-        return
+        origin = subprocess.run(["git", "-C", str(installed), "remote", "get-url", "origin"],
+                                capture_output=True, text=True, check=False).stdout.strip()
+        origin = origin[:-4] if origin.endswith(".git") else origin
+        if origin.rstrip("/").endswith(theme.repo):
+            run(["git", "clone", "--depth", "1", str(installed), str(dest)], stdout=subprocess.DEVNULL)
+            return
     if OFFLINE_MODE:
         die(f"Missing offline tmux theme checkout: {installed}")
     run(["git", "clone", "--depth", "1", repo, str(dest)], stdout=subprocess.DEVNULL)
@@ -316,7 +490,7 @@ def preview_theme(theme):
             plugin_dir = tmp / "plugin"
             clone_theme(theme, plugin_dir)
             theme_conf.write_text(
-                upstream_config(theme) + f'run-shell "PATH={wrapper}:$PATH {plugin_dir / theme.entrypoint}"\n',
+                upstream_config(theme, include_plugin=False) + f'run-shell -b "PATH={wrapper}:$PATH {plugin_dir / theme.entrypoint}"\n',
                 encoding="utf-8",
             )
 
@@ -330,6 +504,7 @@ def preview_theme(theme):
         env = os.environ.copy()
         env.pop("TMUX", None)
         env["TMUX_THEME_PREVIEW"] = "1"
+        env["CONFIGS_SKIP_ZSH_THEME_PICKER"] = "1"
         left_pane = subprocess.check_output(
             ["tmux", "-L", socket, "-f", str(conf), "new-session", "-d", "-P", "-F", "#{pane_id}", "-c", "/", "-s", "preview", "-n", "shell", left],
             env=env,
@@ -375,7 +550,7 @@ def detail_lines(theme, message):
         theme.description,
         "",
         "Enter  save",
-        "p      preview",
+        "Move   live preview" if LIVE_POPUP else "p      preview",
         "q      quit",
         "",
     ]
@@ -413,6 +588,7 @@ def curses_main(stdscr):
     variant_idx = 0
     column = 0
     message = ""
+    previewed = None
     while True:
         stdscr.erase()
         height, width = stdscr.getmaxyx()
@@ -429,10 +605,16 @@ def curses_main(stdscr):
         variants = themes_for_family(families[family_idx])
         variant_idx = min(variant_idx, len(variants) - 1)
         theme = variants[variant_idx]
+        if LIVE_POPUP and theme.key != previewed:
+            try:
+                live_preview_theme(theme)
+                previewed = theme.key
+            except Exception as exc:
+                message = f"Live preview unavailable: {exc}"
 
         header = "Tmux Themes"
         stdscr.addnstr(0, 2, header, width - 4, curses.A_BOLD)
-        add_text(stdscr, 0, width - 34, "q quit  p preview  Enter save", 32)
+        add_text(stdscr, 0, width - 34, "q quit  Enter save  move preview" if LIVE_POPUP else "q quit  p preview  Enter save", 32)
         draw_list(stdscr, 1, 0, height - 2, left_w, "Family", families, family_idx, column == 0)
         draw_list(stdscr, 1, left_w, height - 2, mid_w, "Variant", [t.name for t in variants], variant_idx, column == 1)
         draw_details(stdscr, 1, left_w + mid_w, height - 2, right_w, theme, message)
@@ -442,7 +624,7 @@ def curses_main(stdscr):
         key = stdscr.getch()
         message = ""
         if key in (ord("q"), 27):
-            return
+            return False
         if key in (curses.KEY_LEFT, ord("h")):
             column = max(0, column - 1)
         elif key in (curses.KEY_RIGHT, ord("l"), ord("\t")):
@@ -459,7 +641,7 @@ def curses_main(stdscr):
                 variant_idx = 0
             else:
                 variant_idx = (variant_idx + 1) % len(variants)
-        elif key == ord("p"):
+        elif key == ord("p") and not LIVE_POPUP:
             curses.def_prog_mode()
             curses.endwin()
             try:
@@ -472,6 +654,8 @@ def curses_main(stdscr):
         elif key in (curses.KEY_ENTER, 10, 13):
             try:
                 save_theme(theme)
+                if LIVE_POPUP:
+                    return True
                 message = f"Saved {THEME_FILE}"
             except Exception as exc:
                 message = f"Save failed: {exc}"
@@ -489,6 +673,7 @@ def main():
     parser.add_argument("--save", metavar="THEME", help="save a theme key without opening the curses UI")
     parser.add_argument("--list", action="store_true", help="list theme keys")
     parser.add_argument("--repos", action="store_true", help="list upstream GitHub repos used by selectable themes")
+    parser.add_argument("--inside-popup", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.repos:
         seen = set()
@@ -507,6 +692,9 @@ def main():
         print(f"Saved {THEME_FILE}")
         if "TMUX" not in os.environ:
             print(f"Reload tmux config or run: tmux source-file {TMUX_CONF}")
+        return
+    if "TMUX" in os.environ and not args.inside_popup:
+        live_tmux_picker()
         return
     curses.wrapper(curses_main)
 

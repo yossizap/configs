@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ -z ${HERDR_ACTIVE_PANE_ID:-} ]]; then
+    exit 1
+fi
+
+if command -v wl-paste >/dev/null 2>&1 && [[ -n ${WAYLAND_DISPLAY:-} ]]; then
+    clipboard=$(wl-paste --no-newline)
+elif command -v xclip >/dev/null 2>&1 && [[ -n ${DISPLAY:-} ]]; then
+    clipboard=$(xclip -selection clipboard -out)
+elif command -v xsel >/dev/null 2>&1 && [[ -n ${DISPLAY:-} ]]; then
+    clipboard=$(xsel --clipboard --output)
+else
+    exit 1
+fi
+
+[[ -n $clipboard ]] || exit 0
+"${HERDR_BIN_PATH:-herdr}" pane send-text "$HERDR_ACTIVE_PANE_ID" "$clipboard"

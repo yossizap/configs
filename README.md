@@ -29,9 +29,29 @@ The supported Ubuntu releases are the LTS versions under standard Canonical main
 
 Vim keeps this repository's `.vimrc` and vim-plug plugins. Neovim can use [Anavim](https://github.com/yossizap/anavim) at `~/.config/nvim`. Run `bash install.sh --step anavim` to install it. The step is optional and installs its plugins and Treesitter parsers when online.
 
-Herdr installs by default; run `bash install.sh --step herdr` to install only Herdr. Inside tmux, tmux keeps `Ctrl+b` and Herdr uses `Ctrl+a`. In Herdr, press PageUp/PageDown to scroll agent sessions, or `Ctrl+a [` for copy mode (`k`, PageUp, and `q` to leave). `Ctrl+b [` still opens outer tmux copy mode. Other Herdr shortcuts stay behind `Ctrl+a`; press `Ctrl+a ?` for help.
+### Herdr shortcuts
 
-Run `select-config` to select terminal fonts and zsh, Vim, or tmux themes. Use Left to go back, Right or Enter to select, and `p` to preview.
+Herdr installs by default; run `bash install.sh --step herdr` to install only Herdr. Inside tmux, tmux keeps `Ctrl+b` and Herdr uses `Ctrl+a`. Press the prefix, release it, then press the action key: `Ctrl+a`, then `h`, for example. `Ctrl+a`, then `d` detaches the Herdr client while its server and panes keep running. `Ctrl+a ?` shows all active Herdr shortcuts.
+
+| Keys after `Ctrl+a` | Action |
+| --- | --- |
+| `h` / `j` / `k` / `l` | Focus the pane left / down / up / right |
+| `b` | Show or hide the sidebar |
+| `w` | Navigate workspaces; use Up/Down and Enter, or Esc to leave |
+| `g` | Pick a workspace, tab, agent, or terminal; `/` searches |
+| `t` or `n` / `p` | Next / previous tab |
+| `c` / `1`–`9` | New tab / jump to a tab |
+| `s` or `-` / `v` | Split below / split right |
+| `x` / `z` | Close / zoom the focused pane |
+| `r` | Enter resize mode; use unmodified Arrow keys or `h/j/k/l` to resize, then Esc to leave |
+| `[` | Enter Herdr copy mode; use PageUp/PageDown, `v` to select, `y` to copy, `q` to leave |
+| `]` | Paste the system clipboard into the focused pane (requires `wl-paste`, `xclip`, or `xsel` with clipboard access) |
+| `Shift+s` / `Shift+r` | Open settings / reload configuration |
+| `q` | Detach from Herdr; panes keep running |
+
+`Ctrl+b [` opens outer tmux copy mode. Herdr and tmux copy mode can only scroll history that the terminal application has emitted; they cannot reach a full-screen agent's internal transcript. For Codex, choose **Scrollback** in `/tui` and restart it, or launch once with `codex --no-alt-screen`. For OpenCode, use `opencode mini` (or `opencode mini --continue` to resume the last session) for terminal scrollback. Otherwise use PageUp/PageDown or the mouse wheel inside the agent's own view.
+
+Run `select-config` to select terminal fonts and zsh, Vim, or tmux themes. Inside tmux, theme pickers open in a popup and preview the selected theme as you move in temporary tmux, Vim, or zsh windows behind the picker. Press Enter to save or `q` to leave without saving. Outside tmux, use `p` to open the existing preview and Right or Enter to save.
 
 Optional machine-specific settings can be added to `~/.vimrc.local`, `~/.tmux.conf.local`, and `~/.zshrc.local`. They load after the repository configuration and are not overwritten by the installer.
 
@@ -157,7 +177,7 @@ The optional command-line tools include `bat`, a syntax-highlighting `cat` alter
 - The selected theme is written to `~/.vim/theme.vim`.
 - Bundled theme: `molokai`.
 - Popular colorschemes are managed through vim-plug; run `:PlugInstall` if they are not listed.
-- The picker uses a curses UI. Use `/` to search, `p` to preview, `Right` or `Enter` to save, and `i` to run `PlugInstall --sync` when curated themes are missing.
+- Inside tmux, the picker floats over a temporary Vim window and updates it as you move. Use `/` to search, `Right` or `Enter` to save, and `i` to run `PlugInstall --sync` when curated themes are missing. Outside tmux, use `p` to open a preview in Vim.
 
 # WSL Configuration
 
@@ -189,8 +209,9 @@ The optional command-line tools include `bat`, a syntax-highlighting `cat` alter
 
 - Run `~/.tmux/bin/select-tmux-theme` after install to open the ranger-style theme picker.
 - The selected theme is written to `~/.tmux/theme.conf`.
-- Previews use an isolated tmux socket and do not modify existing tmux sessions.
-- The picker uses columns for theme family, variant, and details. Use arrows or `h/j/k/l`, `p` to preview, `Enter` to save, and `q` to quit.
+- When Herdr is installed, selecting either Yossi variant applies Vim's truecolor Molokai palette to Herdr; the tmux theme uses its existing 256-color approximation. Exact matches for other tmux variants select the matching Herdr built-in theme and remove the managed Molokai colors. Unmatched variants leave Herdr's theme as selected.
+- Inside tmux, the picker opens in a popup over a temporary isolated tmux session. Moving through themes changes only that session; quitting leaves your tmux server untouched. Outside tmux, `p` opens an isolated preview session.
+- The picker uses columns for theme family, variant, and details. Use arrows or `h/j/k/l` to move, Enter to save, and `q` to quit.
 - Yossi's theme is the bundled Molokai-based theme with `Plain` and `Powerline` variants.
 - Upstream TPM theme families: `Catppuccin`, `Tokyo Night`, `Dracula`, `Gruvbox`, `Nord`, `OneDark`, `Rose Pine`, and `Solarized`.
 - Catppuccin variants: `Latte`, `Frappe`, `Macchiato`, `Mocha`.
@@ -200,6 +221,8 @@ The optional command-line tools include `bat`, a syntax-highlighting `cat` alter
 - Truecolor is enabled for new tmux clients. Open a new terminal tab/window or detach and reattach tmux after changing terminal/font settings.
 - Tmux themes only control tmux UI colors. The main terminal pane background still comes from the terminal emulator profile unless the theme uses transparent/default backgrounds.
 - `install.sh` installs `JetBrainsMono Nerd Font Mono` by default and can configure GNOME Terminal when `gsettings` is available. Set `INSTALL_NERD_FONT=false` to skip the font, or `CONFIGURE_TERMINAL_FONT=true` to configure the terminal without a prompt.
+- The first interactive zsh session after setup opens the compact Zsh theme picker once; run `select-config --zsh-theme` to reopen it. Oh My Zsh's `theme` command can change themes, but it does not provide this live popup picker.
+- Herdr opens its own onboarding on first launch when `onboarding` is unset. Its settings screen includes the theme selector; use `Ctrl+A`, then `Shift+S` to reopen settings with this configuration.
 
 ## Tmux Shortcuts and Plugin Usage
 

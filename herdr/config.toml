@@ -1,2 +1,12 @@
 [keys]
 prefix = "ctrl+a"
+detach = "prefix+d"
+settings = "prefix+shift+s"
+next_tab = ["prefix+t", "prefix+n"]
+split_horizontal = ["prefix+s", "prefix+minus"]
+
+[[keys.command]]
+key = "prefix+]"
+type = "shell"
+command = "~/.local/bin/herdr-paste"
+description = "paste clipboard into focused pane"

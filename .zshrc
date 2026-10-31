@@ -84,6 +84,17 @@ if [ -f "$ZSH/oh-my-zsh.sh" ]; then
     source "$ZSH/oh-my-zsh.sh"
 fi
 
+if [[ -o interactive && -t 0 && -t 1 && -z "${CONFIGS_SKIP_ZSH_THEME_PICKER:-}" ]] &&
+    [[ -d "$ZSH/themes" ]] && command -v select-config >/dev/null 2>&1; then
+    zsh_theme_picker_seen="${XDG_STATE_HOME:-$HOME/.local/state}/configs/zsh-theme-picker-seen"
+    if [[ ! -e "$zsh_theme_picker_seen" ]]; then
+        mkdir -p "${zsh_theme_picker_seen:h}"
+        : > "$zsh_theme_picker_seen"
+        select-config --zsh-theme
+    fi
+    unset zsh_theme_picker_seen
+fi
+
 if command -v fzf >/dev/null 2>&1; then
     eval "$(fzf --zsh)"
 fi
