@@ -23,7 +23,6 @@ docker run --rm \
         apt-get install -y --no-install-recommends ca-certificates rsync
         cp -a /source /tmp/configs
         cd /tmp/configs
-        printf "%s\n" "touch /tmp/user-install-ran" > user-install.sh
         env \
             VIM_FROM_SOURCE=false \
             TMUX_FROM_SOURCE=false \
@@ -37,9 +36,13 @@ docker run --rm \
             CONFIGURE_TERMINAL_FONT=false \
             CHANGE_DEFAULT_SHELL=true \
             ./install.sh
-        test -e /tmp/user-install-ran
         test "$(getent passwd root | cut -d: -f7)" = "$(command -v zsh)"
         test -r /root/.config/configs/nvm-env.sh
+        test -r /root/.local/share/engineering-skills/plugins/engineering-methods/skills/run-reproducible-benchmark/SKILL.md
+        test -L /root/.codex/skills/run-reproducible-benchmark
+        test -L /root/.config/opencode/skills/run-reproducible-benchmark
+        test -L /root/.omp/agent/skills/run-reproducible-benchmark
+        test -L /root/.claude/skills/run-reproducible-benchmark
         command -v vim
         command -v tmux
         command -v fzf

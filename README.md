@@ -16,6 +16,10 @@
 
 # Introduction
 
+## Engineering agent skills
+
+The normal installer fetches the public [Engineering Skills](https://github.com/yossizap/skills) repository at tag `v0.2.0` through `user-install.sh`. It installs its skills and personalities for Codex, OpenCode, Oh My Pi and Claude Code, then updates their routing instructions. The checkout stays at `~/.local/share/engineering-skills` because host skill entries link to it. Override `ENGINEERING_SKILLS_REF`, `ENGINEERING_SKILLS_URL` or `ENGINEERING_SKILLS_DIR` when testing a different source. Run `bash install.sh --step user-hook` to refresh this component.
+
 ---
 This repository contains Vim, tmux, zsh, and fzf configuration. Run `install.sh` to install the configuration and its dependencies.
 
