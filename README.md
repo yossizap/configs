@@ -18,7 +18,7 @@
 
 ## Engineering agent skills
 
-The normal installer fetches the public [Engineering Skills](https://github.com/yossizap/skills) repository at tag `v0.2.0` through `user-install.sh`. It installs its skills and personalities for Codex, OpenCode, Oh My Pi and Claude Code, then updates their routing instructions. The checkout stays at `~/.local/share/engineering-skills` because host skill entries link to it. Override `ENGINEERING_SKILLS_REF`, `ENGINEERING_SKILLS_URL` or `ENGINEERING_SKILLS_DIR` when testing a different source. Run `bash install.sh --step user-hook` to refresh this component.
+The normal installer fetches the public [Engineering Skills](https://github.com/yossizap/skills) repository at tag `v0.3.0` through `user-install.sh`. It installs its skills and personalities for Codex, OpenCode, Oh My Pi and Claude Code, then updates their routing instructions. The checkout stays at `~/.local/share/engineering-skills` because host skill entries link to it. Override `ENGINEERING_SKILLS_REF`, `ENGINEERING_SKILLS_URL` or `ENGINEERING_SKILLS_DIR` when testing a different source. Run `bash install.sh --step user-hook` to refresh this component.
 
 ---
 This repository contains Vim, tmux, zsh, and fzf configuration. Run `install.sh` to install the configuration and its dependencies.
@@ -59,7 +59,7 @@ Run `select-config` to select terminal fonts and zsh, Vim, or tmux themes. Insid
 
 Optional machine-specific settings can be added to `~/.vimrc.local`, `~/.tmux.conf.local`, and `~/.zshrc.local`. They load after the repository configuration and are not overwritten by the installer.
 
-The installer runs the repository's empty `user-install.sh` hook after the standard installation and verification steps. Add machine-specific installation commands there when maintaining a personal checkout.
+The installer runs the repository's `user-install.sh` hook for Engineering Skills after the standard installation and verification steps. Add machine-specific installation commands there when maintaining a personal checkout.
 
 Docker, Conda, and Nerd Font installation run by default and skip software that is already installed. Set `INSTALL_DOCKER=false`, `INSTALL_CONDA=false`, or `INSTALL_NERD_FONT=false` to skip an installation. Terminal font configuration is the only default prompt; it defaults to no and can be set explicitly with `CONFIGURE_TERMINAL_FONT=true` or `false`.
 When enabled, Nerd Font installation downloads the configured `.zip` archive from the latest [Nerd Fonts GitHub release](https://github.com/ryanoasis/nerd-fonts/releases/latest). Set `NERD_FONT_REFRESH=true` to replace an already installed font. Offline installs use a matching `.zip` or `.tar.xz` archive in `sources/`.

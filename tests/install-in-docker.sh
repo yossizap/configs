@@ -36,6 +36,8 @@ docker run --rm \
             CONFIGURE_TERMINAL_FONT=false \
             CHANGE_DEFAULT_SHELL=true \
             ./install.sh
+        test "$(git -C /root/.local/share/engineering-skills describe --tags --exact-match)" = v0.3.0
+        test -r /root/.codex/skills/verify-pcb-routing-evidence/scripts/route_report.py
         test "$(getent passwd root | cut -d: -f7)" = "$(command -v zsh)"
         test -r /root/.config/configs/nvm-env.sh
         test -r /root/.local/share/engineering-skills/plugins/engineering-methods/skills/run-reproducible-benchmark/SKILL.md

@@ -13,7 +13,7 @@ jobs:
     name: Configuration lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install lint tools
         run: sudo apt-get update && sudo apt-get install -y shellcheck tmux vim-nox zsh
       - name: Lint shell and configuration files
@@ -27,6 +27,6 @@ jobs:
       matrix:
         ubuntu: ["22.04", "24.04", "26.04"]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Run installer smoke test
         run: tests/install-in-docker.sh "${{ matrix.ubuntu }}"
