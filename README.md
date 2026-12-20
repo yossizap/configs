@@ -18,7 +18,21 @@
 
 ## Engineering agent skills
 
-The normal installer fetches the public [Engineering Skills](https://github.com/yossizap/skills) repository at tag `v0.3.0` through `user-install.sh`. It installs its skills and personalities for Codex, OpenCode, Oh My Pi and Claude Code, then updates their routing instructions. The checkout stays at `~/.local/share/engineering-skills` because host skill entries link to it. Override `ENGINEERING_SKILLS_REF`, `ENGINEERING_SKILLS_URL` or `ENGINEERING_SKILLS_DIR` when testing a different source. Run `bash install.sh --step user-hook` to refresh this component.
+The default installation includes two selectable steps, in this order.
+
+| Step | What it does |
+| --- | --- |
+| `skills` | Fetches the pinned [Engineering Skills](https://github.com/yossizap/skills) checkout and runs its workstation installer for Codex, OpenCode, Oh My Pi and Claude Code, including profiles and routing. |
+| `code-search` | Calls the checkout's [search installer](https://github.com/yossizap/skills/blob/main/docs/code-search-tools.md) for Zoekt, SCIP, its C++/Python/TypeScript indexers and CodeGraph. No server starts and no repository is indexed. |
+
+```sh
+bash install.sh --step skills
+bash install.sh --step code-search
+```
+
+Keep `~/.local/share/engineering-skills` in place because installed skills link to it. Override `ENGINEERING_SKILLS_DIR`, `ENGINEERING_SKILLS_URL` or `ENGINEERING_SKILLS_REF` for another checkout, mirror or revision. The installer refuses to switch a modified checkout. For offline setup use `OFFLINE_MODE=true` with the pinned checkout or a local Git mirror and an already staged tool store.
+
+The search bundle targets Linux x86_64 and needs Node 22.13+ and npm. The default NVM step provides them. Set `INSTALL_CODE_SEARCH=false` to skip its downloads. The installer prefers conda-forge for CodeGraph and uses upstream source, locked npm dependencies and verified release binaries for tools unavailable from the matching package channels. On older libc versions use the [SCIP container](https://github.com/yossizap/skills/blob/main/docs/code-search-tools.md) for C++. The common and completion steps provide ripgrep, Universal Ctags and clangd. The extra-tools step includes Icarus Verilog and Verilator.
 
 ---
 This repository contains Vim, tmux, zsh, and fzf configuration. Run `install.sh` to install the configuration and its dependencies.
@@ -59,7 +73,7 @@ Run `select-config` to select terminal fonts and zsh, Vim, or tmux themes. Insid
 
 Optional machine-specific settings can be added to `~/.vimrc.local`, `~/.tmux.conf.local`, and `~/.zshrc.local`. They load after the repository configuration and are not overwritten by the installer.
 
-The installer runs the repository's `user-install.sh` hook for Engineering Skills after the standard installation and verification steps. Add machine-specific installation commands there when maintaining a personal checkout.
+The optional `user-install.sh` hook runs after verification. Reserve it for machine-specific commands.
 
 Docker, Conda, and Nerd Font installation run by default and skip software that is already installed. Set `INSTALL_DOCKER=false`, `INSTALL_CONDA=false`, or `INSTALL_NERD_FONT=false` to skip an installation. Terminal font configuration is the only default prompt; it defaults to no and can be set explicitly with `CONFIGURE_TERMINAL_FONT=true` or `false`.
 When enabled, Nerd Font installation downloads the configured `.zip` archive from the latest [Nerd Fonts GitHub release](https://github.com/ryanoasis/nerd-fonts/releases/latest). Set `NERD_FONT_REFRESH=true` to replace an already installed font. Offline installs use a matching `.zip` or `.tar.xz` archive in `sources/`.

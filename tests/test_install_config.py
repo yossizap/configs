@@ -73,6 +73,10 @@ class InstallConfigTests(unittest.TestCase):
             self.assertLess(steps.index('nvm'), steps.index('language-server'))
             self.assertLess(steps.index('zsh'), steps.index('shell'))
             self.assertLess(steps.index('vim'), steps.index('verify'))
+            self.assertLess(steps.index('skills'), steps.index('code-search'))
+            self.assertLess(steps.index('conda'), steps.index('code-search'))
+            self.assertLess(steps.index('code-search'), steps.index('verify'))
+            self.assertLess(steps.index('verify'), steps.index('user-hook'))
             self.assertEqual(steps[-1], 'refresh-shell')
 
     def test_disabled_prerequisite_fails_before_running_steps(self):

@@ -1064,6 +1064,8 @@ step_extra_tools() {
             picocom \
             ranger \
             shellcheck \
+            iverilog \
+            verilator \
             silversearcher-ag \
             sl \
             tree
@@ -1520,6 +1522,66 @@ step_conda() {
     maybe_install_conda
 }
 
+step_skills() (
+    local dir="$ENGINEERING_SKILLS_DIR" url="$ENGINEERING_SKILLS_URL"
+    local ref="$ENGINEERING_SKILLS_REF" target="" current source
+    if [ "$OFFLINE_MODE" = true ]; then
+        export GIT_ALLOW_PROTOCOL=file
+        if [ ! -d "$url" ]; then
+            source="$(find_source_checkout "$url" || true)"
+            if [ -n "$source" ]; then url="$source"; fi
+        fi
+    fi
+    if [ ! -e "$dir/.git" ]; then
+        if [ "$OFFLINE_MODE" = true ] && [ ! -d "$url" ] && [[ "$url" != file://* ]]; then
+            echo "Missing offline skills checkout or mirror: $dir" >&2
+            exit 1
+        fi
+        if [ -e "$dir" ]; then
+            echo "Expected a Git checkout at $dir" >&2
+            exit 1
+        fi
+        git init -q "$dir"
+        git -C "$dir" remote add origin "$url"
+    fi
+    current=$(git -C "$dir" rev-parse -q --verify HEAD || true)
+    if [[ "$ref" =~ ^[0-9a-f]{40}$ || "$ref" == v[0-9]* || "$OFFLINE_MODE" == true ]]; then
+        target=$(git -C "$dir" rev-parse -q --verify "$ref^{commit}" || true)
+    fi
+    if [ -z "$target" ]; then
+        if [ "$OFFLINE_MODE" = true ] && [ ! -d "$url" ] && [[ "$url" != file://* ]]; then
+            echo "Missing offline skills revision $ref in $dir or local mirror" >&2
+            exit 1
+        fi
+        git -C "$dir" fetch --depth 1 "$url" "$ref"
+        target=$(git -C "$dir" rev-parse --verify 'FETCH_HEAD^{commit}')
+    fi
+    if [ "$current" != "$target" ]; then
+        if [ -n "$(git -C "$dir" status --porcelain)" ]; then
+            echo "Refusing to switch modified skills checkout: $dir" >&2
+            exit 1
+        fi
+        git -C "$dir" checkout --detach "$target"
+    fi
+    sh "$dir/install.sh" --checkout "$dir" --workstation
+)
+
+step_code_search() (
+    if [ "$INSTALL_CODE_SEARCH" = false ]; then return; fi
+    if [[ $(uname -sm) != 'Linux x86_64' ]]; then
+        echo 'Skipping x86_64-only code search bundle on this architecture.'
+        return
+    fi
+    local mode=install
+    if [ "$OFFLINE_MODE" = true ]; then mode=offline; fi
+    if [ ! -f "$ENGINEERING_SKILLS_DIR/scripts/install-code-search.sh" ]; then
+        echo 'Run install.sh --step skills first to install the current skills checkout.' >&2
+        return 1
+    fi
+    if [ -x "$CONDA_DIR/bin/conda" ]; then export CONDA_EXE="$CONDA_DIR/bin/conda"; fi
+    sh "$ENGINEERING_SKILLS_DIR/install.sh" --checkout "$ENGINEERING_SKILLS_DIR" --code-search "$mode"
+)
+
 step_verify() {
     echo "Verifying installs..."
     vim --version | head -n 1
@@ -1559,7 +1621,7 @@ EOF
     fi
 }
 
-INSTALL_STEPS=(common completion locale wsl extra-tools docker groups nerd-font terminal-font zsh vim tmux herdr fzf config-files vim-plugins oh-my-zsh nvm anavim language-server shell git conda verify user-hook refresh-shell)
+INSTALL_STEPS=(common completion locale wsl extra-tools docker groups nerd-font terminal-font zsh vim tmux herdr fzf config-files vim-plugins oh-my-zsh nvm anavim language-server shell git conda skills code-search verify user-hook refresh-shell)
 validate_step_prerequisites() {
     local selected=" $* "
     if [[ "$selected" == *" language-server "* ]] && [ "$INSTALL_COMPLETION_TOOLS" != false ] &&

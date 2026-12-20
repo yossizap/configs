@@ -12,9 +12,13 @@ esac
 
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# The continued lines belong to the script passed to the container's shell.
+# Exercise the full search bundle once on a host with native scip-clang support.
+search=false
+if [ "$ubuntu_version" = 24.04 ]; then search=true; fi
+# The continued lines belong to the script passed to the container shell.
 # shellcheck disable=SC1004
 docker run --rm \
+    --env "TEST_SEARCH=$search" \
     --volume "$repo_dir:/source:ro" \
     "ubuntu:$ubuntu_version" \
     bash -euxo pipefail -c '
@@ -28,7 +32,8 @@ docker run --rm \
             TMUX_FROM_SOURCE=false \
             INSTALL_VIM_PLUGINS=false \
             INSTALL_OH_MY_ZSH=false \
-            INSTALL_NVM=false \
+            INSTALL_CODE_SEARCH="$TEST_SEARCH" \
+            INSTALL_NVM="$TEST_SEARCH" \
             INSTALL_COMPLETION_TOOLS=false \
             INSTALL_DOCKER=false \
             INSTALL_CONDA=false \
@@ -36,7 +41,8 @@ docker run --rm \
             CONFIGURE_TERMINAL_FONT=false \
             CHANGE_DEFAULT_SHELL=true \
             ./install.sh
-        test "$(git -C /root/.local/share/engineering-skills describe --tags --exact-match)" = v0.3.0
+        test "$(git -C /root/.local/share/engineering-skills rev-parse HEAD)" = "$(jq -r .settings.ENGINEERING_SKILLS_REF install-config.json)"
+        test -r /root/.codex/skills/build-project-index/scripts/query_scip.py
         test -r /root/.codex/skills/verify-pcb-routing-evidence/scripts/route_report.py
         test "$(getent passwd root | cut -d: -f7)" = "$(command -v zsh)"
         test -r /root/.config/configs/nvm-env.sh
@@ -45,6 +51,21 @@ docker run --rm \
         test -L /root/.config/opencode/skills/run-reproducible-benchmark
         test -L /root/.omp/agent/skills/run-reproducible-benchmark
         test -L /root/.claude/skills/run-reproducible-benchmark
+        if [ "$TEST_SEARCH" = true ]; then
+            export PATH="$HOME/.local/bin:$PATH"
+            export NVM_DIR="$HOME/.nvm"
+            set +u
+            . "$NVM_DIR/nvm.sh"
+            set -u
+            OFFLINE_MODE=true bash install.sh --step code-search
+            command -v zoekt
+            command -v zoekt-git-index
+            scip --version
+            scip-clang --version
+            scip-python --version
+            scip-typescript --version
+            codegraph --version
+        fi
         command -v vim
         command -v tmux
         command -v fzf
