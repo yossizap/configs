@@ -41,7 +41,7 @@ Run `bash install.sh --tui`, expand **Packages / deps** with Enter and toggle in
 
 The PCB review environment uses Python 3.11–3.14. On older Ubuntu releases enable the Conda step or set `PCB_REVIEW_PYTHON` to an absolute interpreter path. The installer reuses a compatible review environment and backs up incompatible ones. Use `~/.local/share/configs/venvs/pcb-review/bin/python` for review scripts. Keep native `pcbnew` with its matching KiCad Python runtime. Check `kicad-cli version` before using a project's export or DRC workflow. Ubuntu 24.04 ships KiCad 7, which lacks `kicad-cli pcb drc`. The smoke test uses `pcbnew.WriteDRCReport` there. Use the project's pinned runtime when versions differ. Keep conflicting geometry bindings in separate project environments.
 
-The quality tools link into `~/.local/bin` without replacing existing commands. For offline installs stage the apt dependencies in your local package cache or mirror and the pinned `gef.py` from [the GEF installer](bin/install-gef.sh) under `SRC_ROOT`. Prepare Python wheels with the target Python version and platform, omitting unused groups.
+The quality tools use a venv created from Conda base Python when available. The installer initializes Conda in interactive Bash and Zsh without activating base, which keeps BitBake shell paths unchanged. The quality tools link into `~/.local/bin` without replacing existing commands. For offline installs stage the apt dependencies in your local package cache or mirror and the pinned `gef.py` from [the GEF installer](bin/install-gef.sh) under `SRC_ROOT`. Prepare Python wheels with the target Python version and platform, omitting unused groups.
 
 ```sh
 python3 -m pip download --only-binary=:all: -d sources/wheels ruff mypy yamllint gcovr
