@@ -1115,6 +1115,7 @@ step_pcb_3d() {
 }
 
 step_pcb_review() {
+    apt_install libgl1 libglu1-mesa libxrender1 libxext6 libsm6
     install_group_python pcb-review PyMuPDF xlrd matplotlib scikit-rf cadquery-ocp-novtk
 }
 
