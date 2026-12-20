@@ -618,6 +618,15 @@ install_zuban() {
     local wheel
     local pip_args=(--user --upgrade)
 
+    if [ -x "$CONDA_DIR/bin/python" ]; then
+        local args=(--disable-pip-version-check "--only-binary=:all:")
+        if [ "$OFFLINE_MODE" = true ]; then
+            args+=(--no-index --find-links "$SRC_ROOT/wheels")
+        fi
+        "$CONDA_DIR/bin/python" -m pip install "${args[@]}" \
+            -r "$REPO_DIR/conda/requirements-completion.txt"
+        return
+    fi
     if command -v zuban >/dev/null 2>&1; then
         echo "Zuban already installed"
         return
@@ -1742,7 +1751,7 @@ EOF
     fi
 }
 
-INSTALL_STEPS=(common yocto build-tools diagnostics gef kcachegrind hardware pcb pcb-3d completion locale wsl extra-tools docker groups nerd-font terminal-font zsh vim tmux herdr fzf config-files vim-plugins oh-my-zsh nvm anavim language-server shell git conda quality pcb-review skills code-search verify user-hook refresh-shell)
+INSTALL_STEPS=(common yocto build-tools diagnostics gef kcachegrind hardware pcb pcb-3d locale wsl extra-tools docker groups nerd-font terminal-font zsh vim tmux herdr fzf config-files vim-plugins oh-my-zsh nvm anavim language-server shell git conda completion quality pcb-review skills code-search verify user-hook refresh-shell)
 validate_step_prerequisites() {
     local selected=" $* "
     if [[ "$selected" == *" language-server "* ]] && [ "$INSTALL_COMPLETION_TOOLS" != false ] &&

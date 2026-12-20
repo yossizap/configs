@@ -1,6 +1,6 @@
 # Conda base
 
-`environment-base.yml` states the intended Python minor version and basic Conda tools. `requirements-base.txt` lists the selected Python tool groups, while the group files pin the direct packages the installer puts in base. Keep project dependencies and their locks in their owning repositories.
+`environment-base.yml` states the intended Python minor version and basic Conda tools. `requirements-base.txt` lists the selected Python tool groups, while the group files pin the direct packages the installer puts in base. The installer activates only the groups selected in `install-config.json`; running the aggregate requirements file installs every Python group. Keep project dependencies and their locks in their owning repositories.
 
 Update an existing base without pruning other packages:
 
