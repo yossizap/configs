@@ -27,9 +27,10 @@ docker run --rm \
         apt-get install -y --no-install-recommends ca-certificates rsync
         cp -a /source /tmp/configs
         cd /tmp/configs
+        cp install-config.json /tmp/smoke.json
         if [ "$TEST_SEARCH" = true ]; then
-            sed -i "s/\"yocto\": true/\"yocto\": false/" install-config.json
-            if bash install.sh --dry-run | grep -x yocto; then exit 1; fi
+            sed -i "s/\"yocto\": true/\"yocto\": false/" /tmp/smoke.json
+            if bash install.sh --config /tmp/smoke.json --dry-run | grep -x yocto; then exit 1; fi
         fi
         env \
             VIM_FROM_SOURCE=false \
@@ -44,7 +45,7 @@ docker run --rm \
             INSTALL_NERD_FONT=false \
             CONFIGURE_TERMINAL_FONT=false \
             CHANGE_DEFAULT_SHELL=true \
-            ./install.sh
+            ./install.sh --config /tmp/smoke.json
         export PATH="$HOME/.local/bin:$PATH"
         if [ "$TEST_SEARCH" = false ]; then
             for tool in chrpath cpio diffstat makeinfo; do command -v "$tool"; done
