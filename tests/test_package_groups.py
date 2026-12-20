@@ -21,6 +21,8 @@ class PackageGroupTests(unittest.TestCase):
     def test_every_package_toggle_has_an_apt_manifest(self):
         names = {p.stem for p in (ROOT / 'packages/groups').glob('*.apt')}
         self.assertEqual(names, set(tui.PACKAGE_STEPS))
+        self.assertTrue((ROOT / 'packages/groups/completion.optional-apt').is_file())
+        self.assertTrue((ROOT / 'packages/groups/extra-tools.optional-apt').is_file())
 
     def test_selected_python_requirements_follow_toggles(self):
         config = json.loads((ROOT / 'install-config.json').read_text())
