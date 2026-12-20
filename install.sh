@@ -840,6 +840,7 @@ install_conda_shortcuts() {
 $marker_start
 if [ -r "$CONDA_DIR/etc/profile.d/conda.sh" ]; then
     . "$CONDA_DIR/etc/profile.d/conda.sh"
+    conda activate base
 fi
 alias cenv='conda env list'
 alias cact='conda activate'
@@ -1058,6 +1059,10 @@ install_group_python() {
     if [ "$OFFLINE_MODE" = true ]; then
         args+=(--no-index --find-links "$SRC_ROOT/wheels")
     fi
+    if [ -x "$CONDA_DIR/bin/python" ]; then
+        "$CONDA_DIR/bin/python" -m pip install "${args[@]}" "$@"
+        return
+    fi
     apt_install python3-venv
     local interpreter=/usr/bin/python3 backup
     if [ "$group" = quality ] && [ -x "$CONDA_DIR/bin/python" ]; then
@@ -1088,10 +1093,15 @@ step_quality() {
     apt_install cppcheck shellcheck lcov
     apt_install_available shfmt
     install_group_python quality ruff mypy yamllint gcovr
+    if [ -x "$CONDA_DIR/bin/python" ]; then
+        env_dir="$CONDA_DIR"
+    fi
     mkdir -p "$HOME/.local/bin"
     for tool in ruff mypy yamllint gcovr; do
         dest="$HOME/.local/bin/$tool"
-        if [ -e "$dest" ] || [ -L "$dest" ]; then
+        if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$HOME/.local/share/configs/venvs/quality/bin/$tool" ]; then
+            ln -sfn "$env_dir/bin/$tool" "$dest"
+        elif [ -e "$dest" ] || [ -L "$dest" ]; then
             if [ ! "$dest" -ef "$env_dir/bin/$tool" ]; then
                 echo "Keeping existing $dest. Installed tool at $env_dir/bin/$tool" >&2
             fi
