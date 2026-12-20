@@ -116,7 +116,7 @@ The installer uses the pinned fzf 0.74.1 GitHub release artifact rather than the
 
 The installer tracks nvm's `master` branch in `sources/nvm`, installs Node 22, and makes it the default in new interactive Bash and Zsh sessions, including Bash login sessions. Custom `NVM_DIR` values are saved for future sessions. If `source/node-dist/index.tab` exists (or `sources/node-dist/index.tab` under the configured `SRC_ROOT`), the installer serves that distribution cache over loopback HTTP for nvm; otherwise nvm uses its usual mirror. Set `NVM_NODEJS_ORG_MIRROR` when Node releases must come from an internal mirror.
 
-Set `CONDA_CHANNEL` to a base channel URL to install Conda from a mirror. The installer checks both `current_repodata.json` and `repodata.json` for `conda-standalone`.
+The [base environment spec](conda/environment-base.yml), [direct Python requirements](conda/requirements-base.txt), and [snapshot instructions](conda/README.md) document how to rebuild or inspect Conda base. Run `bash conda/snapshot-base.sh` to capture exact local package versions before changing base. Set `CONDA_CHANNEL` to a base channel URL to install Conda from a mirror. The installer checks both `current_repodata.json` and `repodata.json` for `conda-standalone`.
 
 The installer verifies the account’s configured login shell using `getent`, changes it to Zsh when allowed, and fails if that change fails or the default is still not Zsh. `CHANGE_DEFAULT_SHELL=false` is valid only when Zsh is already the default. After successful installation in a terminal, it starts a fresh interactive Zsh login session. Batch runs verify the default and exit without opening an interactive shell; an installer subprocess cannot replace its parent shell.
 

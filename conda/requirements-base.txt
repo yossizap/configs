@@ -1,0 +1,3 @@
+# Python tools installed in Conda base by the configs installer.
+-r requirements-quality.txt
+-r requirements-pcb-review.txt

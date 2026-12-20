@@ -1,0 +1,5 @@
+PyMuPDF==2.3
+xlrd==2.0.2
+matplotlib==3.11.0
+scikit-rf==2.3.0
+cadquery-ocp-novtk==8.0.1.1.0

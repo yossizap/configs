@@ -946,7 +946,7 @@ install_conda() {
             --override-channels \
             --channel "$CONDA_CHANNEL" \
             --repodata-fn repodata.json \
-            conda python pip
+            conda 'python=3.13' pip
         rm -rf "$tmp_dir"
     fi
 
@@ -1060,7 +1060,12 @@ install_group_python() {
         args+=(--no-index --find-links "$SRC_ROOT/wheels")
     fi
     if [ -x "$CONDA_DIR/bin/python" ]; then
-        "$CONDA_DIR/bin/python" -m pip install "${args[@]}" "$@"
+        if [ -f "$REPO_DIR/conda/requirements-$group.txt" ]; then
+            "$CONDA_DIR/bin/python" -m pip install "${args[@]}" \
+                -r "$REPO_DIR/conda/requirements-$group.txt"
+        else
+            "$CONDA_DIR/bin/python" -m pip install "${args[@]}" "$@"
+        fi
         return
     fi
     apt_install python3-venv

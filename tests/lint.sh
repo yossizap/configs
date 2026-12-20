@@ -4,10 +4,10 @@ set -euo pipefail
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_dir"
 
-bash -n .bashrc install.sh tests/install-in-docker.sh tests/lint.sh user-install.sh
+bash -n .bashrc install.sh conda/snapshot-base.sh tests/install-in-docker.sh tests/lint.sh user-install.sh
 zsh -n .zshrc
 python3 -m unittest discover -s tests -q
-shellcheck tests/check-pcb-packages.sh install.sh bin/install-gef.sh tests/install-in-docker.sh tests/lint.sh
+shellcheck tests/check-pcb-packages.sh install.sh conda/snapshot-base.sh bin/install-gef.sh tests/install-in-docker.sh tests/lint.sh
 
 socket="lint-$$"
 lint_home="$(mktemp -d)"
