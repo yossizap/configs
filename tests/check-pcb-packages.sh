@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run inside the all-packages smoke container.
 set -euo pipefail
-for tool in kicad kicad-cli gerbv ngspice pdfinfo kcachegrind dot clangd clang-tidy clang-format zuban vscode-json-language-server; do
+for tool in kicad kicad-cli gerbv ngspice pdfinfo kcachegrind dot clangd clang-tidy clang-format zuban; do
     command -v "$tool"
 done
 dpkg-query -W kicad kicad-symbols kicad-footprints kicad-templates kicad-packages3d

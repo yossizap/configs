@@ -101,6 +101,7 @@ json.dump(config, open(path, \"w\"))
             set +u
             . "$NVM_DIR/nvm.sh"
             set -u
+            if [ "$ALL_PACKAGES" = true ]; then command -v vscode-json-language-server; fi
             OFFLINE_MODE=true bash install.sh --step code-search
             command -v zoekt
             command -v zoekt-git-index
