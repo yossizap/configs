@@ -18,6 +18,8 @@
 
 ## Packages and dependencies
 
+Run `bash tests/install-in-docker.sh 24.04 --all-packages` for a clean test of every package group. Manual Installer workflow runs include this check. Allow extra space for the 3D libraries.
+
 Run `bash install.sh --tui`, expand **Packages / deps** with Enter and toggle individual groups with Space. Use `s` to save or `r` to save and run. Preview the selected steps with `bash install.sh --dry-run`. To install one group after updating apt metadata, run e.g. `bash install.sh --step pcb`. Disabling a step leaves existing installations intact.
 
 | Step | Default | Contents |
@@ -315,7 +317,7 @@ The optional command-line tools include `bat`, a syntax-highlighting `cat` alter
 
 - **Tmux FZF**
   - `Prefix + F`: Open a menu to manage your tmux environment and sessions
- 
+
 - **Extrakto**
   - `Prefix + TAB` - Opens a menu that allows you to use command completions from your window history
   

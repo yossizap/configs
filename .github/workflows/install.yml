@@ -29,4 +29,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Run installer smoke test
-        run: tests/install-in-docker.sh "${{ matrix.ubuntu }}"
+        env:
+          FULL: ${{ github.event_name == 'workflow_dispatch' && matrix.ubuntu == '24.04' }}
+        run: |
+          args=()
+          if [ "$FULL" = true ]; then args+=(--all-packages); fi
+          tests/install-in-docker.sh "${{ matrix.ubuntu }}" "${args[@]}"

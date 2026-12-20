@@ -10,6 +10,14 @@ case "$ubuntu_version" in
         ;;
 esac
 
+all_packages=false
+if [ "${2:-}" = --all-packages ] && [ "$ubuntu_version" = 24.04 ]; then
+    all_packages=true
+elif [ "$#" -gt 1 ]; then
+    echo "Use 24.04 --all-packages for the complete package test." >&2
+    exit 2
+fi
+
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # Exercise the full search bundle once on a host with native scip-clang support.
@@ -18,6 +26,7 @@ if [ "$ubuntu_version" = 24.04 ]; then search=true; fi
 # The continued lines belong to the script passed to the container shell.
 # shellcheck disable=SC1004
 docker run --rm \
+    --env "ALL_PACKAGES=$all_packages" \
     --env "TEST_SEARCH=$search" \
     --volume "$repo_dir:/source:ro" \
     "ubuntu:$ubuntu_version" \
@@ -28,7 +37,18 @@ docker run --rm \
         cp -a /source /tmp/configs
         cd /tmp/configs
         cp install-config.json /tmp/smoke.json
-        if [ "$TEST_SEARCH" = true ]; then
+        if [ "$ALL_PACKAGES" = true ]; then
+            apt-get install -y --no-install-recommends python3
+            PYTHONPATH=bin python3 -c "
+import json, runpy
+path = \"/tmp/smoke.json\"
+config = json.load(open(path))
+for step in runpy.run_path(\"bin/install-tui.py\")[\"PACKAGE_STEPS\"]:
+    assert step in config[\"steps\"], step
+    config[\"steps\"][step] = True
+json.dump(config, open(path, \"w\"))
+"
+        elif [ "$TEST_SEARCH" = true ]; then
             sed -i "s/\"yocto\": true/\"yocto\": false/" /tmp/smoke.json
             if bash install.sh --config /tmp/smoke.json --dry-run | grep -x yocto; then exit 1; fi
         fi
@@ -39,7 +59,7 @@ docker run --rm \
             INSTALL_OH_MY_ZSH=false \
             INSTALL_CODE_SEARCH="$TEST_SEARCH" \
             INSTALL_NVM="$TEST_SEARCH" \
-            INSTALL_COMPLETION_TOOLS=false \
+            INSTALL_COMPLETION_TOOLS="$ALL_PACKAGES" \
             INSTALL_DOCKER=false \
             INSTALL_CONDA=false \
             INSTALL_NERD_FONT=false \
@@ -47,7 +67,7 @@ docker run --rm \
             CHANGE_DEFAULT_SHELL=true \
             ./install.sh --config /tmp/smoke.json
         export PATH="$HOME/.local/bin:$PATH"
-        if [ "$TEST_SEARCH" = false ]; then
+        if [ "$TEST_SEARCH" = false ] || [ "$ALL_PACKAGES" = true ]; then
             for tool in chrpath cpio diffstat makeinfo; do command -v "$tool"; done
         fi
         for tool in clang bear ccache ninja cppcheck shellcheck lcov ruff mypy yamllint gcovr gdb abidiff cg_annotate callgrind_annotate; do
@@ -55,12 +75,15 @@ docker run --rm \
         done
         valgrind --tool=cachegrind --version
         if [ "$TEST_SEARCH" = true ]; then
-            bash install.sh --step hardware
+            if [ "$ALL_PACKAGES" = false ]; then bash install.sh --step hardware; fi
             for tool in iverilog verilator yosys gtkwave dtc; do command -v "$tool"; done
-            bash install.sh --step gef
+            if [ "$ALL_PACKAGES" = false ]; then bash install.sh --step gef; fi
             gdb-gef -batch -ex "help gef" | grep -i gef
-            bash install.sh --step pcb-review
+            if [ "$ALL_PACKAGES" = false ]; then bash install.sh --step pcb-review; fi
             "$HOME/.local/share/configs/venvs/pcb-review/bin/python" -c "import pymupdf, xlrd, matplotlib, skrf, OCP"
+        fi
+        if [ "$ALL_PACKAGES" = true ]; then
+            bash tests/check-pcb-packages.sh
         fi
         test "$(git -C /root/.local/share/engineering-skills rev-parse HEAD)" = "$(jq -r .settings.ENGINEERING_SKILLS_REF install-config.json)"
         test -r /root/.codex/skills/build-project-index/scripts/query_scip.py
