@@ -43,6 +43,8 @@ The PCB review environment uses Python 3.11–3.14. On older Ubuntu releases ena
 
 The quality tools use a venv created from Conda base Python when available. The installer initializes Conda in interactive Bash and Zsh without activating base, which keeps BitBake shell paths unchanged. The quality tools link into `~/.local/bin` without replacing existing commands. For offline installs stage the apt dependencies in your local package cache or mirror and the pinned `gef.py` from [the GEF installer](bin/install-gef.sh) under `SRC_ROOT`. Prepare Python wheels with the target Python version and platform, omitting unused groups.
 
+Run the installer as your normal user. It invokes `sudo` for the few package and system operations that need it. `sudo` starts a root command with its own environment, so use an absolute executable path for a specific Conda or virtual environment command, such as `sudo -- "$HOME/.local/share/configs/venvs/quality/bin/ruff" --version`. For editing a protected file with your usual editor, use `sudoedit /path/to/file`. Keep tmux and shell sessions under your user account and elevate the individual command that requires root. Do not copy user shell configuration or Conda base into root's home.
+
 ```sh
 python3 -m pip download --only-binary=:all: -d sources/wheels ruff mypy yamllint gcovr
 python3 -m pip download --only-binary=:all: -d sources/wheels PyMuPDF xlrd matplotlib scikit-rf cadquery-ocp-novtk
