@@ -21,6 +21,15 @@ for suffix in ('kicad_sym', 'kicad_mod', 'step', 'wrl'):
 board = pcbnew.BOARD()
 pcbnew.SaveBoard('/tmp/check.kicad_pcb', board)
 PY
-kicad-cli pcb drc -o /tmp/check.rpt /tmp/check.kicad_pcb
+if kicad-cli pcb --help 2>&1 | grep -qw drc; then
+    kicad-cli pcb drc -o /tmp/check.rpt /tmp/check.kicad_pcb
+else
+    echo "CLI lacks pcb drc. Checking the native pcbnew report API."
+    python3 - <<'PYTHON'
+import pcbnew
+board = pcbnew.LoadBoard('/tmp/check.kicad_pcb')
+assert pcbnew.WriteDRCReport(board, '/tmp/check.rpt', pcbnew.EDA_UNITS_MILLIMETRES, True)
+PYTHON
+fi
 test -s /tmp/check.rpt
 dpkg --audit
