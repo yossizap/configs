@@ -623,7 +623,7 @@ install_zuban() {
         if [ "$OFFLINE_MODE" = true ]; then
             args+=(--no-index --find-links "$SRC_ROOT/wheels")
         fi
-        "$CONDA_DIR/bin/python" -m pip install "${args[@]}" \
+        "$CONDA_DIR/bin/python" -m pip install --break-system-packages "${args[@]}" \
             -r "$REPO_DIR/conda/requirements-completion.txt"
         return
     fi
@@ -909,6 +909,10 @@ PY
     return 1
 }
 
+lock_base_pip() {
+    bash "$REPO_DIR/conda/lock-base-pip.sh" "$CONDA_DIR"
+}
+
 install_conda() {
     local archive
     local subdir
@@ -972,6 +976,7 @@ install_conda() {
         fi
     fi
 
+    lock_base_pip
     install_conda_shortcuts
     echo "Conda shortcuts added to .zshrc and .bashrc"
 }
@@ -1070,10 +1075,10 @@ install_group_python() {
     fi
     if [ -x "$CONDA_DIR/bin/python" ]; then
         if [ -f "$REPO_DIR/conda/requirements-$group.txt" ]; then
-            "$CONDA_DIR/bin/python" -m pip install "${args[@]}" \
+            "$CONDA_DIR/bin/python" -m pip install --break-system-packages "${args[@]}" \
                 -r "$REPO_DIR/conda/requirements-$group.txt"
         else
-            "$CONDA_DIR/bin/python" -m pip install "${args[@]}" "$@"
+            "$CONDA_DIR/bin/python" -m pip install --break-system-packages "${args[@]}" "$@"
         fi
         return
     fi

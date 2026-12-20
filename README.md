@@ -43,6 +43,8 @@ PCB review uses Conda base Python when Conda is installed. Without Conda it crea
 
 Interactive Bash and Zsh activate Conda base. Completion, quality and PCB review Python packages install into base when Conda is available. Each package toggle installs its own pinned requirement file. BitBake inherits the active Conda PATH, so deactivate with `conda deactivate` before sourcing a Yocto build environment if its host checks or builds are affected. The quality tools link into `~/.local/bin` without replacing existing commands. For offline installs stage the apt dependencies in your local package cache or mirror and the pinned `gef.py` from [the GEF installer](bin/install-gef.sh) under `SRC_ROOT`. Prepare Python wheels with the target Python version and platform, omitting unused groups.
 
+Conda base blocks ordinary pip installs through its managed-environment marker. The installer updates pinned Python groups with an explicit pip override. Named Conda environments retain normal pip behavior. Native utilities and host packages continue to use apt. See [Conda base recovery](conda/README.md) for the spec and local snapshot command.
+
 Run the installer as your normal user. It invokes `sudo` for the few package and system operations that need it. `sudo` starts a root command with its own environment, so use an absolute executable path for a specific Conda or virtual environment command, such as `sudo -- "$HOME/.local/share/configs/venvs/quality/bin/ruff" --version`. For editing a protected file with your usual editor, use `sudoedit /path/to/file`. Keep tmux and shell sessions under your user account and elevate the individual command that requires root. Do not copy user shell configuration or Conda base into root's home.
 
 ```sh

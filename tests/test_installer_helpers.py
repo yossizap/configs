@@ -121,6 +121,7 @@ archive="$(seed_conda_standalone linux-64 "$TMP_DIR")"
         script = '''set -euo pipefail
 find_source_file() { printf '%s\\n' "$ARCHIVE"; }
 install_conda_shortcuts() { :; }
+lock_base_pip() { :; }
 ''' + function('install_conda', 'maybe_install_conda') + '\ninstall_conda\n'
         capture = self.root / 'conda-args'
         ca_bundle = self.root / 'fronting-ca.pem'
@@ -142,7 +143,7 @@ install_conda_shortcuts() { :; }
         conda = conda_dir / 'bin/conda'
         conda.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$CAPTURE"\n')
         conda.chmod(0o755)
-        script = ('set -euo pipefail\ninstall_conda_shortcuts() { :; }\n'
+        script = ('set -euo pipefail\ninstall_conda_shortcuts() { :; }\nlock_base_pip() { :; }\n'
                   + function('install_conda', 'maybe_install_conda') + '\ninstall_conda\n')
         capture = self.root / 'mamba-args'
         result = self.run_bash(script, dict(CONDA_DIR=str(conda_dir), CAPTURE=str(capture),
