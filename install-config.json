@@ -13,7 +13,7 @@
     "INSTALL_CONDA": "true",
     "ENGINEERING_SKILLS_DIR": "$HOME/.local/share/engineering-skills",
     "ENGINEERING_SKILLS_URL": "https://github.com/yossizap/skills.git",
-    "ENGINEERING_SKILLS_REF": "c76781c00e5e1f662de2746bd129a1109b030037",
+    "ENGINEERING_SKILLS_REF": "8bff0e25b8244390cc4464593a185e7f78f58481",
     "INSTALL_CODE_SEARCH": "true",
     "INSTALL_MAMBA": "true",
     "INSTALL_NERD_FONT": "true",
