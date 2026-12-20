@@ -1038,6 +1038,19 @@ step_build_tools() {
     apt_install ninja-build bear ccache clang
 }
 
+pcb_review_python() {
+    local candidate
+    for candidate in "$@"; do
+        if [ -x "$candidate" ] && "$candidate" -c 'import sys, venv
+sys.exit(not ((3, 11) <= sys.version_info[:2] <= (3, 14)))'; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    echo "pcb-review needs Python 3.11–3.14 for binary wheels. Enable conda or set PCB_REVIEW_PYTHON to a compatible executable." >&2
+    return 1
+}
+
 install_group_python() {
     local group="$1" env_dir="$HOME/.local/share/configs/venvs/$1"
     local args=(--disable-pip-version-check "--only-binary=:all:")
@@ -1046,7 +1059,23 @@ install_group_python() {
         args+=(--no-index --find-links "$SRC_ROOT/wheels")
     fi
     apt_install python3-venv
-    /usr/bin/python3 -m venv "$env_dir"
+    local interpreter=/usr/bin/python3 backup
+    if [ "$group" = pcb-review ]; then
+        interpreter=$(pcb_review_python "$env_dir/bin/python" "${PCB_REVIEW_PYTHON:-}" \
+            /usr/bin/python3 "$CONDA_DIR/bin/python" "$(command -v python3)")
+        if [ "$interpreter" != "$env_dir/bin/python" ] && [ -e "$env_dir" ]; then
+            if [ ! -f "$env_dir/pyvenv.cfg" ]; then
+                echo "Refusing to replace non-venv directory $env_dir" >&2
+                return 1
+            fi
+            backup=$(mktemp -d "$env_dir.backup.XXXXXXXX")
+            mv "$env_dir" "$backup/"
+            echo "Saved incompatible environment under $backup"
+        fi
+    fi
+    if [ "$interpreter" != "$env_dir/bin/python" ]; then
+        "$interpreter" -m venv "$env_dir"
+    fi
     echo "Installing $group tools in $env_dir"
     "$env_dir/bin/python" -m pip install "${args[@]}" "$@"
 }
@@ -1695,7 +1724,7 @@ EOF
     fi
 }
 
-INSTALL_STEPS=(common yocto build-tools quality diagnostics gef kcachegrind hardware pcb pcb-3d pcb-review completion locale wsl extra-tools docker groups nerd-font terminal-font zsh vim tmux herdr fzf config-files vim-plugins oh-my-zsh nvm anavim language-server shell git conda skills code-search verify user-hook refresh-shell)
+INSTALL_STEPS=(common yocto build-tools quality diagnostics gef kcachegrind hardware pcb pcb-3d completion locale wsl extra-tools docker groups nerd-font terminal-font zsh vim tmux herdr fzf config-files vim-plugins oh-my-zsh nvm anavim language-server shell git conda pcb-review skills code-search verify user-hook refresh-shell)
 validate_step_prerequisites() {
     local selected=" $* "
     if [[ "$selected" == *" language-server "* ]] && [ "$INSTALL_COMPLETION_TOOLS" != false ] &&

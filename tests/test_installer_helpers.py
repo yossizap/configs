@@ -27,6 +27,20 @@ class InstallerHelperTests(unittest.TestCase):
         return subprocess.run(['bash', '-c', script], env={**os.environ, **env},
                               text=True, capture_output=True, timeout=15)
 
+    def test_pcb_python_skips_incompatible_candidates(self):
+        old = self.root / 'old'
+        new = self.root / 'new'
+        for path, status in ((old, 1), (new, 0)):
+            path.write_text(f'#!/bin/sh\nexit {status}\n')
+            path.chmod(0o755)
+        helper = function('pcb_review_python', 'install_group_python')
+        result = self.run_bash(helper + '\npcb_review_python "$OLD" "$NEW"',
+                               dict(OLD=str(old), NEW=str(new)))
+        self.assertEqual(result.stdout.strip(), str(new))
+        result = self.run_bash(helper + '\npcb_review_python "$OLD"', dict(OLD=str(old)))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('PCB_REVIEW_PYTHON', result.stderr)
+
     def test_nvm_on_bash_with_and_without_local_mirror(self):
         nvm_dir = self.root / 'nvm'
         nvm_dir.mkdir()
