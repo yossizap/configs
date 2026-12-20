@@ -22,6 +22,8 @@ Run `bash tests/install-in-docker.sh 24.04 --all-packages` for a clean test of e
 
 Run `bash install.sh --tui`, expand **Packages / deps** with Enter and toggle individual groups with Space. Use `s` to save or `r` to save and run. Preview the selected steps with `bash install.sh --dry-run`. To install one group after updating apt metadata, run e.g. `bash install.sh --step pcb`. Disabling a step leaves existing installations intact.
 
+The [package group lists](packages/groups) supply the apt packages for each toggle. During the Conda step, the installer generates `~/.local/state/configs/requirements-selected.txt` from the enabled Python groups. Its [base specification and per-group requirements](conda/README.md) cover the Python layer.
+
 | Step | Default | Contents |
 | --- | --- | --- |
 | common | on | Base build tools, CMake, Python, ripgrep, fd and Universal Ctags |

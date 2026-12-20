@@ -1,0 +1,7 @@
+device-tree-compiler
+minicom
+picocom
+iverilog
+verilator
+yosys
+gtkwave

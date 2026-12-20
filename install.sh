@@ -221,6 +221,29 @@ apt_install_available() {
     fi
 }
 
+install_apt_group() {
+    local group="$1" policy="$2" package
+    local packages=()
+    local manifest="$REPO_DIR/packages/groups/$group.$policy"
+    [ -f "$manifest" ] || { echo "Missing package group: $manifest" >&2; return 1; }
+    while IFS= read -r package || [ -n "$package" ]; do
+        case "$package" in ''|'#'*) continue ;; esac
+        [[ "$package" =~ ^[a-zA-Z0-9.+-]+$ ]] || {
+            echo "Invalid package in $manifest: $package" >&2; return 1;
+        }
+        packages+=("$package")
+    done < "$manifest"
+    [ "${#packages[@]}" -gt 0 ] || return 0
+    if [ "$policy" = apt ]; then
+        apt_install "${packages[@]}"
+    elif [ "$policy" = optional-apt ]; then
+        apt_install_available "${packages[@]}"
+    else
+        echo "Unknown package policy: $policy" >&2
+        return 2
+    fi
+}
+
 ensure_en_us_utf8_locale() {
     if locale -a 2>/dev/null | grep -Eiq '^en_US\.utf-?8$'; then
         return
@@ -1006,51 +1029,15 @@ step_common() {
     fi
 
     echo "Installing common utilities..."
-    apt_install \
-        ca-certificates \
-        curl \
-        git \
-        fd-find \
-        fzf \
-        ripgrep \
-        rsync \
-        openssh-server \
-        net-tools \
-        python3 \
-        unzip \
-        fontconfig \
-        ncurses-term \
-        fonts-powerline \
-        build-essential \
-        bzip2 \
-        pkg-config \
-        cmake \
-        debianutils \
-        file \
-        gawk \
-        iputils-arping \
-        iputils-ping \
-        libacl1 \
-        lz4 \
-        locales \
-        python3-dev \
-        python3-pip \
-        python3-venv \
-        universal-ctags \
-        patch \
-        socat \
-        wget \
-        xz-utils \
-        zstd
+    install_apt_group common apt
 }
 
 step_yocto() {
-    apt_install chrpath cpio diffstat libcrypt-dev texinfo \
-        python3-git python3-jinja2 python3-pexpect python3-subunit
+    install_apt_group yocto apt
 }
 
 step_build_tools() {
-    apt_install ninja-build bear ccache clang
+    install_apt_group build-tools apt
 }
 
 pcb_review_python() {
@@ -1109,8 +1096,8 @@ install_group_python() {
 
 step_quality() {
     local tool dest env_dir="$HOME/.local/share/configs/venvs/quality"
-    apt_install cppcheck shellcheck lcov
-    apt_install_available shfmt
+    install_apt_group quality apt
+    install_apt_group quality optional-apt
     install_group_python quality ruff mypy yamllint gcovr
     if [ -x "$CONDA_DIR/bin/python" ]; then
         env_dir="$CONDA_DIR"
@@ -1131,7 +1118,7 @@ step_quality() {
 }
 
 step_diagnostics() {
-    apt_install gdb patchelf elfutils abigail-tools strace ltrace valgrind
+    install_apt_group diagnostics apt
     local perf_package
     perf_package="linux-tools-$(uname -r)"
     if apt-cache show "$perf_package" >/dev/null 2>&1; then
@@ -1142,20 +1129,20 @@ step_diagnostics() {
 }
 
 step_gef() {
-    apt_install gdb curl ca-certificates
+    install_apt_group gef apt
     bash "$REPO_DIR/bin/install-gef.sh" "$SRC_ROOT" "$OFFLINE_MODE"
 }
 
 step_kcachegrind() {
-    apt_install kcachegrind graphviz
+    install_apt_group kcachegrind apt
 }
 
 step_hardware() {
-    apt_install device-tree-compiler minicom picocom iverilog verilator yosys gtkwave
+    install_apt_group hardware apt
 }
 
 step_pcb() {
-    apt_install kicad kicad-symbols kicad-footprints kicad-templates gerbv ngspice poppler-utils
+    install_apt_group pcb apt
     if command -v kicad-cli >/dev/null; then
         kicad-cli version
     else
@@ -1164,22 +1151,22 @@ step_pcb() {
 }
 
 step_pcb_3d() {
-    apt_install kicad-packages3d
-    if apt-cache policy freecad | grep -Eq "Candidate: [0-9]"; then
-        apt_install freecad
+    install_apt_group pcb-3d apt
+    if apt-cache policy freecad | grep -Eq 'Candidate: [0-9]'; then
+        install_apt_group pcb-3d optional-apt
     else
         echo "FreeCAD unavailable from configured apt sources. Skipping viewer." >&2
     fi
 }
 
 step_pcb_review() {
-    apt_install libgl1 libglu1-mesa libxrender1 libxext6 libsm6
+    install_apt_group pcb-review apt
     install_group_python pcb-review PyMuPDF xlrd matplotlib scikit-rf cadquery-ocp-novtk
 }
 
 step_completion() {
     if should_run "$INSTALL_COMPLETION_TOOLS" "Install completion and language-server tools?" yes; then
-        apt_install_available clangd clang-format clang-tidy
+        install_apt_group completion optional-apt
         install_zuban
     fi
 }
@@ -1195,15 +1182,7 @@ step_wsl() {
 step_extra_tools() {
     if should_run "$INSTALL_EXTRA_TOOLS" "Install extra command-line tools?" yes; then
         echo "Installing extra command-line tools..."
-        apt_install_available \
-            bat \
-            htop \
-            jq \
-            lsof \
-            ranger \
-            silversearcher-ag \
-            sl \
-            tree
+        install_apt_group extra-tools optional-apt
     fi
 }
 
@@ -1655,6 +1634,8 @@ step_git() {
 step_conda() {
     echo "Checking conda setup..."
     maybe_install_conda
+    python3 "$REPO_DIR/bin/render-base-requirements.py" "$CONFIG_FILE" \
+        "${XDG_STATE_HOME:-$HOME/.local/state}/configs/requirements-selected.txt"
 }
 
 step_skills() (

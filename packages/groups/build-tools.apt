@@ -1,0 +1,4 @@
+ninja-build
+bear
+ccache
+clang

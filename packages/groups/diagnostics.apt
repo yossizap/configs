@@ -1,0 +1,7 @@
+gdb
+patchelf
+elfutils
+abigail-tools
+strace
+ltrace
+valgrind

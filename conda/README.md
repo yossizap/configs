@@ -1,6 +1,15 @@
 # Conda base
 
-`environment-base.yml` states the intended Python minor version and basic Conda tools. `requirements-base.txt` lists the selected Python tool groups, while the group files pin the direct packages the installer puts in base. The installer activates only the groups selected in `install-config.json`; running the aggregate requirements file installs every Python group. Keep project dependencies and their locks in their owning repositories.
+`environment-base.yml` states the intended Python minor version and basic Conda tools. `requirements-base.txt` includes every Python tool group, while the group files pin the direct packages the installer puts in base. The installer activates only the groups selected in `install-config.json`. Keep project dependencies and their locks in their owning repositories.
+
+The installer generates `~/.local/state/configs/requirements-selected.txt` from the active toggles during its Conda step. Generate the same file for a chosen config without installing anything:
+
+```sh
+python3 bin/render-base-requirements.py install-config.json /tmp/requirements-selected.txt
+"$HOME/miniconda3/bin/python" -m pip install --break-system-packages -r /tmp/requirements-selected.txt
+```
+
+Each Packages / deps toggle has an apt list under `packages/groups/`. Empty lists identify groups whose installer is handled elsewhere, such as code search. The group Python requirement files are in this directory. Apt remains responsible for native packages, system integration, and hardware tools.
 
 Update an existing base without pruning other packages:
 
