@@ -16,6 +16,35 @@
 
 # Introduction
 
+## Packages and dependencies
+
+Run `bash install.sh --tui`, expand **Packages / deps** with Enter and toggle individual groups with Space. Use `s` to save or `r` to save and run. Preview the selected steps with `bash install.sh --dry-run`. To install one group after updating apt metadata, run e.g. `bash install.sh --step pcb`. Disabling a step leaves existing installations intact.
+
+| Step | Default | Contents |
+| --- | --- | --- |
+| common | on | Base build tools, CMake, Python, ripgrep, fd and Universal Ctags |
+| build-tools | on | Ninja, Bear, ccache and Clang |
+| quality | on | cppcheck, ShellCheck, lcov, shfmt where available, Ruff, mypy, yamllint and gcovr |
+| diagnostics | on | GDB, patchelf, elfutils, abidiff, strace, ltrace, Valgrind with Cachegrind and Callgrind, perf when the running kernel has matching packages |
+| completion | on | clangd, clang-format, clang-tidy and Zuban |
+| extra-tools | on | Terminal utilities including jq, bat, htop and tree |
+| code-search | on | Zoekt, SCIP and CodeGraph via the skills checkout below |
+| gef | off | Launch GDB with GEF via `gdb-gef`. Your normal GDB initialization stays intact. |
+| kcachegrind | off | Graphical profile viewer and Graphviz |
+| hardware | off | Icarus Verilog, Verilator, Yosys, GTKWave, device tree compiler, minicom and picocom |
+| pcb | off | Distribution KiCad, symbols, footprints, templates, Gerbv, ngspice and Poppler utilities |
+| pcb-3d | off | KiCad 3D models and FreeCAD where available. Check download and disk space first. |
+| pcb-review | off | Separate Python environment for PyMuPDF, xlrd, Matplotlib, scikit-rf and Open CASCADE via cadquery-ocp-novtk |
+
+Use `~/.local/share/configs/venvs/pcb-review/bin/python` for review scripts. Keep native `pcbnew` with its matching KiCad Python runtime. Check `kicad-cli version` before using a project's export or DRC workflow. Use the project's pinned runtime when versions differ. Keep conflicting geometry bindings in separate project environments.
+
+The quality tools link into `~/.local/bin` without replacing existing commands. For offline installs stage the apt dependencies in your local package cache or mirror and the pinned `gef.py` from [the GEF installer](bin/install-gef.sh) under `SRC_ROOT`. Prepare Python wheels with the target Python version and platform, omitting unused groups.
+
+```sh
+python3 -m pip download --only-binary=:all: -d sources/wheels ruff mypy yamllint gcovr
+python3 -m pip download --only-binary=:all: -d sources/wheels PyMuPDF xlrd matplotlib scikit-rf cadquery-ocp-novtk
+```
+
 ## Engineering agent skills
 
 The default installation includes two selectable steps, in this order.
@@ -32,7 +61,7 @@ bash install.sh --step code-search
 
 Keep `~/.local/share/engineering-skills` in place because installed skills link to it. Override `ENGINEERING_SKILLS_DIR`, `ENGINEERING_SKILLS_URL` or `ENGINEERING_SKILLS_REF` for another checkout, mirror or revision. The installer refuses to switch a modified checkout. For offline setup use `OFFLINE_MODE=true` with the pinned checkout or a local Git mirror and an already staged tool store.
 
-The search bundle targets Linux x86_64 and needs Node 22.13+ and npm. The default NVM step provides them. Set `INSTALL_CODE_SEARCH=false` to skip its downloads. The installer prefers conda-forge for CodeGraph and uses upstream source, locked npm dependencies and verified release binaries for tools unavailable from the matching package channels. On older libc versions use the [SCIP container](https://github.com/yossizap/skills/blob/main/docs/code-search-tools.md) for C++. The common and completion steps provide ripgrep, Universal Ctags and clangd. The extra-tools step includes Icarus Verilog and Verilator.
+The search bundle targets Linux x86_64 and needs Node 22.13+ and npm. The default NVM step provides them. Set `INSTALL_CODE_SEARCH=false` to skip its downloads. The installer prefers conda-forge for CodeGraph and uses upstream source, locked npm dependencies and verified release binaries for tools unavailable from the matching package channels. On older libc versions use the [SCIP container](https://github.com/yossizap/skills/blob/main/docs/code-search-tools.md) for C++. The common and completion steps provide ripgrep, Universal Ctags and clangd.
 
 ---
 This repository contains Vim, tmux, zsh, and fzf configuration. Run `install.sh` to install the configuration and its dependencies.

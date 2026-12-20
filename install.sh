@@ -1037,6 +1037,87 @@ step_common() {
         zstd
 }
 
+step_build_tools() {
+    apt_install ninja-build bear ccache clang
+}
+
+install_group_python() {
+    local group="$1" env_dir="$HOME/.local/share/configs/venvs/$1"
+    local args=(--disable-pip-version-check "--only-binary=:all:")
+    shift
+    if [ "$OFFLINE_MODE" = true ]; then
+        args+=(--no-index --find-links "$SRC_ROOT/wheels")
+    fi
+    apt_install python3-venv
+    /usr/bin/python3 -m venv "$env_dir"
+    echo "Installing $group tools in $env_dir"
+    "$env_dir/bin/python" -m pip install "${args[@]}" "$@"
+}
+
+step_quality() {
+    local tool dest env_dir="$HOME/.local/share/configs/venvs/quality"
+    apt_install cppcheck shellcheck lcov
+    apt_install_available shfmt
+    install_group_python quality ruff mypy yamllint gcovr
+    mkdir -p "$HOME/.local/bin"
+    for tool in ruff mypy yamllint gcovr; do
+        dest="$HOME/.local/bin/$tool"
+        if [ -e "$dest" ] || [ -L "$dest" ]; then
+            if [ ! "$dest" -ef "$env_dir/bin/$tool" ]; then
+                echo "Keeping existing $dest. Installed tool at $env_dir/bin/$tool" >&2
+            fi
+        else
+            ln -s "$env_dir/bin/$tool" "$dest"
+        fi
+    done
+}
+
+step_diagnostics() {
+    apt_install gdb patchelf elfutils abigail-tools strace ltrace valgrind
+    local perf_package
+    perf_package="linux-tools-$(uname -r)"
+    if apt-cache show "$perf_package" >/dev/null 2>&1; then
+        apt_install linux-tools-common "$perf_package"
+    else
+        echo "No matching perf package for $(uname -r). Use the host kernel tools." >&2
+    fi
+}
+
+step_gef() {
+    apt_install gdb curl ca-certificates
+    bash "$REPO_DIR/bin/install-gef.sh" "$SRC_ROOT" "$OFFLINE_MODE"
+}
+
+step_kcachegrind() {
+    apt_install kcachegrind graphviz
+}
+
+step_hardware() {
+    apt_install device-tree-compiler minicom picocom iverilog verilator yosys gtkwave
+}
+
+step_pcb() {
+    apt_install kicad kicad-symbols kicad-footprints kicad-templates gerbv ngspice poppler-utils
+    if command -v kicad-cli >/dev/null; then
+        kicad-cli version
+    else
+        echo "This KiCad package lacks kicad-cli. Use a project-pinned runtime for CLI checks." >&2
+    fi
+}
+
+step_pcb_3d() {
+    apt_install kicad-packages3d
+    if apt-cache policy freecad | grep -Eq "Candidate: [0-9]"; then
+        apt_install freecad
+    else
+        echo "FreeCAD unavailable from configured apt sources. Skipping viewer." >&2
+    fi
+}
+
+step_pcb_review() {
+    install_group_python pcb-review PyMuPDF xlrd matplotlib scikit-rf cadquery-ocp-novtk
+}
+
 step_completion() {
     if should_run "$INSTALL_COMPLETION_TOOLS" "Install completion and language-server tools?" yes; then
         apt_install_available clangd clang-format clang-tidy
@@ -1060,12 +1141,7 @@ step_extra_tools() {
             htop \
             jq \
             lsof \
-            minicom \
-            picocom \
             ranger \
-            shellcheck \
-            iverilog \
-            verilator \
             silversearcher-ag \
             sl \
             tree
@@ -1621,7 +1697,7 @@ EOF
     fi
 }
 
-INSTALL_STEPS=(common completion locale wsl extra-tools docker groups nerd-font terminal-font zsh vim tmux herdr fzf config-files vim-plugins oh-my-zsh nvm anavim language-server shell git conda skills code-search verify user-hook refresh-shell)
+INSTALL_STEPS=(common build-tools quality diagnostics gef kcachegrind hardware pcb pcb-3d pcb-review completion locale wsl extra-tools docker groups nerd-font terminal-font zsh vim tmux herdr fzf config-files vim-plugins oh-my-zsh nvm anavim language-server shell git conda skills code-search verify user-hook refresh-shell)
 validate_step_prerequisites() {
     local selected=" $* "
     if [[ "$selected" == *" language-server "* ]] && [ "$INSTALL_COMPLETION_TOOLS" != false ] &&

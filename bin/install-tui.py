@@ -9,6 +9,32 @@ from pathlib import Path
 from picker_ui import draw_panel_border
 
 
+PACKAGE_GROUP = 'Packages / deps'
+PACKAGE_STEPS = frozenset((
+    'common', 'build-tools', 'quality', 'hardware', 'diagnostics', 'gef',
+    'kcachegrind', 'completion', 'extra-tools', 'code-search', 'pcb', 'pcb-3d',
+    'pcb-review',
+))
+
+
+def step_entries(steps, expanded):
+    """Return visible step rows, keeping each package step independently editable."""
+    entries = []
+    grouped = [(name, selected) for name, selected in steps.items()
+               if name in PACKAGE_STEPS]
+    inserted = False
+    for name, selected in steps.items():
+        if name in PACKAGE_STEPS:
+            if not inserted:
+                entries.append((PACKAGE_GROUP, grouped, 'group'))
+                if expanded:
+                    entries.extend((child, enabled, 'step') for child, enabled in grouped)
+                inserted = True
+        else:
+            entries.append((name, selected, 'step'))
+    return entries
+
+
 def save(path, config):
     with tempfile.NamedTemporaryFile('w', encoding='utf-8', dir=str(path.parent),
                                      prefix='.install-config-', delete=False) as stream:
@@ -42,9 +68,10 @@ def run(screen, path, config):
     curses.curs_set(0)
     screen.keypad(True)
     pane = 0
+    packages_expanded = False
     index = [0, 0]
     offset = [0, 0]
-    message = 'Space toggles a step. Tab switches panes. Enter edits a setting.'
+    message = 'Space toggles a step or expands a group. Tab switches panes.'
     while True:
         height, width = screen.getmaxyx()
         screen.erase()
@@ -54,7 +81,7 @@ def run(screen, path, config):
             if screen.getch() in (ord('q'), 27):
                 return False
             continue
-        columns = [('Install steps', list(config['steps'].items())),
+        columns = [('Install steps', step_entries(config['steps'], packages_expanded)),
                    ('Settings', list(config['settings'].items()))]
         split = width // 2
         screen.addnstr(0, 0, 'Configs installer  |  ' + str(path), width - 1, curses.A_BOLD)
@@ -67,13 +94,22 @@ def run(screen, path, config):
             offset[part] = min(offset[part], index[part])
             if index[part] >= offset[part] + visible:
                 offset[part] = index[part] - visible + 1
-            for line, (name, value) in enumerate(entries[offset[part]:offset[part] + visible]):
+            for line, entry in enumerate(entries[offset[part]:offset[part] + visible]):
                 row = offset[part] + line
-                label = ('[x] ' if value else '[ ] ') + name if part == 0 else name + ': ' + str(value)
+                if part == 0:
+                    name, value, kind = entry
+                    if kind == 'group':
+                        count = sum(bool(selected) for _, selected in value)
+                        label = ('[-] ' if packages_expanded else '[+] ') + name + ' (' + str(count) + '/' + str(len(value)) + ')'
+                    else:
+                        label = ('  ' if name in PACKAGE_STEPS else '') + ('[x] ' if value else '[ ] ') + name
+                else:
+                    name, value = entry
+                    label = name + ': ' + str(value)
                 attr = curses.A_REVERSE if part == pane and row == index[part] else 0
                 screen.addnstr(3 + line, left + 1, label, size - 2, attr)
         screen.addnstr(height - 3, 0, message, width - 1)
-        screen.addnstr(height - 1, 0, 'Arrows move  Tab pane  Space toggle  Enter edit  s save  r run  q quit', width - 1, curses.A_BOLD)
+        screen.addnstr(height - 1, 0, 'Arrows move  Tab pane  Space toggle/group  Enter edit/group  s save  r run  q quit', width - 1, curses.A_BOLD)
         screen.refresh()
         key = screen.getch()
         entries = columns[pane][1]
@@ -85,9 +121,12 @@ def run(screen, path, config):
             index[pane] = max(0, index[pane] - 1)
         elif key in (curses.KEY_DOWN, ord('j')):
             index[pane] = min(len(entries) - 1, index[pane] + 1)
-        elif key == ord(' ') and pane == 0:
-            name = entries[index[pane]][0]
-            config['steps'][name] = not config['steps'][name]
+        elif pane == 0 and key in (ord(' '), 10, 13, curses.KEY_ENTER):
+            name, _, kind = entries[index[pane]]
+            if kind == 'group':
+                packages_expanded = not packages_expanded
+            elif key == ord(' '):
+                config['steps'][name] = not config['steps'][name]
         elif key in (10, 13, curses.KEY_ENTER) and pane == 1:
             name, value = entries[index[pane]]
             curses.curs_set(1)

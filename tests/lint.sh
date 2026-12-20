@@ -7,7 +7,7 @@ cd "$repo_dir"
 bash -n .bashrc install.sh tests/install-in-docker.sh tests/lint.sh user-install.sh
 zsh -n .zshrc
 python3 -m unittest discover -s tests -q
-shellcheck install.sh tests/install-in-docker.sh tests/lint.sh
+shellcheck install.sh bin/install-gef.sh tests/install-in-docker.sh tests/lint.sh
 
 socket="lint-$$"
 lint_home="$(mktemp -d)"

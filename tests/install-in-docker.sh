@@ -41,6 +41,19 @@ docker run --rm \
             CONFIGURE_TERMINAL_FONT=false \
             CHANGE_DEFAULT_SHELL=true \
             ./install.sh
+        export PATH="$HOME/.local/bin:$PATH"
+        for tool in clang bear ccache ninja cppcheck shellcheck lcov ruff mypy yamllint gcovr gdb abidiff cg_annotate callgrind_annotate; do
+            command -v "$tool"
+        done
+        valgrind --tool=cachegrind --version
+        if [ "$TEST_SEARCH" = true ]; then
+            bash install.sh --step hardware
+            for tool in iverilog verilator yosys gtkwave dtc; do command -v "$tool"; done
+            bash install.sh --step gef
+            gdb-gef -batch -ex "help gef" | grep -i gef
+            bash install.sh --step pcb-review
+            "$HOME/.local/share/configs/venvs/pcb-review/bin/python" -c "import pymupdf, xlrd, matplotlib, skrf, OCP"
+        fi
         test "$(git -C /root/.local/share/engineering-skills rev-parse HEAD)" = "$(jq -r .settings.ENGINEERING_SKILLS_REF install-config.json)"
         test -r /root/.codex/skills/build-project-index/scripts/query_scip.py
         test -r /root/.codex/skills/verify-pcb-routing-evidence/scripts/route_report.py

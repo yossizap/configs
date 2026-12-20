@@ -12,6 +12,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class InstallConfigTests(unittest.TestCase):
+    def test_hardware_and_pcb_require_explicit_selection(self):
+        optional = {'hardware', 'pcb', 'pcb-3d', 'pcb-review', 'gef', 'kcachegrind'}
+        available = subprocess.check_output(
+            ['bash', str(ROOT / 'install.sh'), '--list-steps'], text=True)
+        default = subprocess.check_output(
+            ['bash', str(ROOT / 'install.sh'), '--dry-run'], text=True)
+        self.assertTrue(optional.issubset(available.splitlines()))
+        self.assertTrue(optional.isdisjoint(default.splitlines()))
+        self.assertTrue({'build-tools', 'quality', 'diagnostics', 'code-search'}
+                        .issubset(default.splitlines()))
+
     def test_batch_completion_prints_restart_and_selector_instructions(self):
         with tempfile.TemporaryDirectory() as directory:
             config_path = Path(directory) / 'install.json'
