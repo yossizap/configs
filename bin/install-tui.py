@@ -11,7 +11,7 @@ from picker_ui import draw_panel_border
 
 PACKAGE_GROUP = 'Packages / deps'
 PACKAGE_STEPS = frozenset((
-    'common', 'build-tools', 'quality', 'hardware', 'diagnostics', 'gef',
+    'common', 'yocto', 'build-tools', 'quality', 'hardware', 'diagnostics', 'gef',
     'kcachegrind', 'completion', 'extra-tools', 'code-search', 'pcb', 'pcb-3d',
     'pcb-review',
 ))

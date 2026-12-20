@@ -23,6 +23,7 @@ Run `bash install.sh --tui`, expand **Packages / deps** with Enter and toggle in
 | Step | Default | Contents |
 | --- | --- | --- |
 | common | on | Base build tools, CMake, Python, ripgrep, fd and Universal Ctags |
+| yocto | on | Additional [Yocto host dependencies](https://docs.yoctoproject.org/ref-manual/system-requirements.html) for Ubuntu. Requires common. Includes chrpath, cpio, diffstat, libcrypt-dev, texinfo and Python build helpers. |
 | build-tools | on | Ninja, Bear, ccache and Clang |
 | quality | on | cppcheck, ShellCheck, lcov, shfmt where available, Ruff, mypy, yamllint and gcovr |
 | diagnostics | on | GDB, patchelf, elfutils, abidiff, strace, ltrace, Valgrind with Cachegrind and Callgrind, perf when the running kernel has matching packages |

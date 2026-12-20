@@ -43,6 +43,7 @@ class InstallTuiTests(unittest.TestCase):
         steps = {
             'locale': True,
             'common': False,
+            'yocto': True,
             'build-tools': True,
             'quality': False,
             'hardware': False,
@@ -66,7 +67,7 @@ class InstallTuiTests(unittest.TestCase):
                          ['locale', tui.PACKAGE_GROUP, *list(steps)[1:-1], 'verify'])
         self.assertEqual(steps, original)
         self.assertEqual(expanded[1][2], 'group')
-        self.assertEqual(len(expanded[1][1]), 13)
+        self.assertEqual(len(expanded[1][1]), 14)
 
     def test_group_expands_and_child_toggles_independently(self):
         config = {'steps': {'common': False, 'quality': True, 'verify': False},

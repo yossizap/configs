@@ -1008,12 +1008,9 @@ step_common() {
         fonts-powerline \
         build-essential \
         bzip2 \
-        chrpath \
         pkg-config \
         cmake \
-        cpio \
         debianutils \
-        diffstat \
         file \
         gawk \
         iputils-arping \
@@ -1022,19 +1019,19 @@ step_common() {
         lz4 \
         locales \
         python3-dev \
-        python3-git \
-        python3-jinja2 \
-        python3-pexpect \
         python3-pip \
-        python3-subunit \
         python3-venv \
         universal-ctags \
         patch \
         socat \
-        texinfo \
         wget \
         xz-utils \
         zstd
+}
+
+step_yocto() {
+    apt_install chrpath cpio diffstat libcrypt-dev texinfo \
+        python3-git python3-jinja2 python3-pexpect python3-subunit
 }
 
 step_build_tools() {
@@ -1698,7 +1695,7 @@ EOF
     fi
 }
 
-INSTALL_STEPS=(common build-tools quality diagnostics gef kcachegrind hardware pcb pcb-3d pcb-review completion locale wsl extra-tools docker groups nerd-font terminal-font zsh vim tmux herdr fzf config-files vim-plugins oh-my-zsh nvm anavim language-server shell git conda skills code-search verify user-hook refresh-shell)
+INSTALL_STEPS=(common yocto build-tools quality diagnostics gef kcachegrind hardware pcb pcb-3d pcb-review completion locale wsl extra-tools docker groups nerd-font terminal-font zsh vim tmux herdr fzf config-files vim-plugins oh-my-zsh nvm anavim language-server shell git conda skills code-search verify user-hook refresh-shell)
 validate_step_prerequisites() {
     local selected=" $* "
     if [[ "$selected" == *" language-server "* ]] && [ "$INSTALL_COMPLETION_TOOLS" != false ] &&

@@ -23,6 +23,20 @@ class InstallConfigTests(unittest.TestCase):
         self.assertTrue({'build-tools', 'quality', 'diagnostics', 'code-search'}
                         .issubset(default.splitlines()))
 
+    def test_yocto_can_be_disabled_independently(self):
+        config = json.loads((ROOT / 'install-config.json').read_text())
+        self.assertTrue(config['steps']['yocto'])
+        config['steps']['yocto'] = False
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'config.json'
+            path.write_text(json.dumps(config))
+            steps = subprocess.check_output(
+                ['bash', str(ROOT / 'install.sh'), '--config', str(path), '--dry-run'],
+                text=True).splitlines()
+        self.assertNotIn('yocto', steps)
+        self.assertIn('common', steps)
+        self.assertIn('build-tools', steps)
+
     def test_batch_completion_prints_restart_and_selector_instructions(self):
         with tempfile.TemporaryDirectory() as directory:
             config_path = Path(directory) / 'install.json'

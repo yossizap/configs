@@ -27,6 +27,10 @@ docker run --rm \
         apt-get install -y --no-install-recommends ca-certificates rsync
         cp -a /source /tmp/configs
         cd /tmp/configs
+        if [ "$TEST_SEARCH" = true ]; then
+            sed -i "s/\"yocto\": true/\"yocto\": false/" install-config.json
+            if bash install.sh --dry-run | grep -x yocto; then exit 1; fi
+        fi
         env \
             VIM_FROM_SOURCE=false \
             TMUX_FROM_SOURCE=false \
@@ -42,6 +46,9 @@ docker run --rm \
             CHANGE_DEFAULT_SHELL=true \
             ./install.sh
         export PATH="$HOME/.local/bin:$PATH"
+        if [ "$TEST_SEARCH" = false ]; then
+            for tool in chrpath cpio diffstat makeinfo; do command -v "$tool"; done
+        fi
         for tool in clang bear ccache ninja cppcheck shellcheck lcov ruff mypy yamllint gcovr gdb abidiff cg_annotate callgrind_annotate; do
             command -v "$tool"
         done

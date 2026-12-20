@@ -52,6 +52,7 @@
   },
   "steps": {
     "common": true,
+    "yocto": true,
     "build-tools": true,
     "quality": true,
     "diagnostics": true,
